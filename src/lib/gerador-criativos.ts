@@ -3,11 +3,14 @@ import "server-only";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import sharp from "sharp";
 import { getConfigOperacao } from "./db";
 import { getDbV4 } from "./db-v4";
+import { fetchProductImage } from "./gerador-imagem-afiliados/http-image";
+import { CardRenderer, type CamposCardOferta } from "./gerador-imagem-afiliados/render";
 
 const MAX_PNG_BYTES = 8 * 1024 * 1024;
-const LIMITE_POR_CICLO = 2;
+const LIMITE_POR_CICLO = 1;
 
 type OfertaParaCriativo = {
   id: string;
@@ -39,98 +42,50 @@ function assinaturaOferta(oferta: OfertaParaCriativo, arroba: string) {
     .digest("hex");
 }
 
-function urlBasePublica() {
-  const base = process.env.PEGA_URL_PUBLICA || process.env.NEXT_PUBLIC_APP_URL || "";
-  if (!base) throw new Error("Configure PEGA_URL_PUBLICA com o endereço HTTPS público do Pega Oferta.");
-  const url = new URL(base);
-  if (url.protocol !== "https:") throw new Error("PEGA_URL_PUBLICA precisa usar HTTPS para o gerador buscar imagens sem foto.");
-  return url.origin;
-}
+let renderer: CardRenderer | null = null;
+let rendererHtml: string | null = null;
 
-function dadosMcp(resultado: Record<string, unknown>) {
-  if (resultado.isError) {
-    const conteudo = Array.isArray(resultado.content) ? resultado.content : [];
-    const mensagem = conteudo.find((parte) => typeof parte === "object" && parte !== null && "text" in parte) as { text?: string } | undefined;
-    throw new Error(mensagem?.text || "O gerador recusou a oferta.");
-  }
-  if (resultado.structuredContent && typeof resultado.structuredContent === "object") {
-    return resultado.structuredContent as { imagem_url?: string };
-  }
-  const conteudo = Array.isArray(resultado.content) ? resultado.content : [];
-  for (const parte of conteudo) {
-    if (typeof parte !== "object" || parte === null || !("text" in parte)) continue;
-    try {
-      const parsed = JSON.parse(String((parte as { text: unknown }).text));
-      if (parsed && typeof parsed === "object") return parsed as { imagem_url?: string };
-    } catch {
-      // O texto pode ser uma mensagem informativa em vez do JSON de sucesso.
-    }
-  }
-  throw new Error("O gerador não devolveu a URL do card PNG.");
+async function getRenderer() {
+  if (renderer && rendererHtml) return { renderer, html: rendererHtml };
+  const templatePath = path.join(process.cwd(), "src", "lib", "gerador-imagem-afiliados", "index.html");
+  const template = await fs.readFile(templatePath, "utf8");
+  const html = template.replace(/<script src="https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/html2canvas\/[^\"]+"><\/script>/, "");
+  const novoRenderer = new CardRenderer();
+  await novoRenderer.init();
+  rendererHtml = html;
+  renderer = novoRenderer;
+  return { renderer: novoRenderer, html };
 }
 
 async function gerarPng(oferta: OfertaParaCriativo, arroba: string) {
-  const endpoint = process.env.GERADOR_IMAGEM_MCP_URL || "https://gerador.isaaccelso.com.br/mcp";
-  const apiKey = process.env.GERADOR_IMAGEM_API_KEY;
-  if (!apiKey) throw new Error("Configure GERADOR_IMAGEM_API_KEY para ativar a geração automática de cards.");
-
-  const endpointUrl = new URL(endpoint);
-  if (endpointUrl.protocol !== "https:") throw new Error("GERADOR_IMAGEM_MCP_URL precisa usar HTTPS.");
-
-  const imagem = oferta.imagem_url || new URL("/produto-sem-imagem.svg", urlBasePublica()).toString();
   const preco = Number(oferta.preco);
   if (!(preco > 0)) throw new Error("A oferta precisa ter preço atual maior que zero para gerar o card.");
   const precoAntigo = Number(oferta.preco_antigo);
   const precoDe = precoAntigo > preco ? precoAntigo : preco;
-
-  const resposta = await fetch(endpointUrl, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-      Accept: "application/json, text/event-stream",
-    },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: crypto.randomUUID(),
-      method: "tools/call",
-      params: {
-        name: "gerar_card_oferta",
-        arguments: {
-          nome_produto: oferta.titulo.trim().slice(0, 90) || "Oferta do dia",
-          imagem_url: imagem,
-          preco_antigo: precoDe.toFixed(2).replace(".", ","),
-          preco_atual: preco.toFixed(2).replace(".", ","),
-          linha_pequena: `${oferta.loja.toUpperCase()} · ${arroba}`.slice(0, 40),
-          desconto: oferta.desconto_pct
-            ? `-${oferta.desconto_pct}%`
-            : precoDe > preco
-              ? `-${Math.round((1 - preco / precoDe) * 100)}%`
-              : "",
-          cupom: oferta.cupom.slice(0, 32),
-          texto_botao: "PEGAR OFERTA",
-          calcular_desconto_automatico: false,
-        },
-      },
-    }),
-    signal: AbortSignal.timeout(60_000),
-  });
-  if (!resposta.ok) throw new Error(`O gerador respondeu com HTTP ${resposta.status}.`);
-  const rpc = (await resposta.json()) as Record<string, unknown>;
-  if (rpc.error && typeof rpc.error === "object") {
-    const message = (rpc.error as { message?: string }).message;
-    throw new Error(message || "Falha na chamada MCP do gerador.");
-  }
-  const resultado = dadosMcp((rpc.result && typeof rpc.result === "object" ? rpc.result : {}) as Record<string, unknown>);
-  if (!resultado.imagem_url) throw new Error("O gerador não devolveu imagem_url.");
-
-  const imagemUrl = new URL(resultado.imagem_url);
-  if (imagemUrl.origin !== endpointUrl.origin || !/^\/imagens\/[0-9a-f-]{36}\.png$/i.test(imagemUrl.pathname)) {
-    throw new Error("O gerador devolveu um endereço de imagem inesperado.");
-  }
-  const pngResponse = await fetch(imagemUrl, { signal: AbortSignal.timeout(20_000) });
-  if (!pngResponse.ok) throw new Error(`Não foi possível baixar o PNG gerado (HTTP ${pngResponse.status}).`);
-  const buffer = Buffer.from(await pngResponse.arrayBuffer());
+  const productPng = oferta.imagem_url
+    ? await fetchProductImage(oferta.imagem_url)
+    : await sharp(await fs.readFile(path.join(process.cwd(), "public", "produto-sem-imagem.svg"))).png().toBuffer();
+  const { renderer: localRenderer, html } = await getRenderer();
+  const desconto = oferta.desconto_pct
+    ? `-${oferta.desconto_pct}%`
+    : precoDe > preco
+      ? `-${Math.round((1 - preco / precoDe) * 100)}%`
+      : "";
+  const campos: CamposCardOferta = {
+    nome_produto: oferta.titulo.trim().slice(0, 90) || "Oferta do dia",
+    imagem_tamanho: 100,
+    imagem_horizontal: 0,
+    imagem_vertical: 0,
+    preco_antigo: precoDe.toFixed(2).replace(".", ","),
+    preco_atual: preco.toFixed(2).replace(".", ","),
+    linha_pequena: `${oferta.loja.toUpperCase()} · ${arroba}`.slice(0, 40),
+    desconto,
+    parcelas: "",
+    cupom: oferta.cupom.slice(0, 32),
+    texto_botao: "PEGAR OFERTA",
+    cor_tema: "#ff7a00",
+  };
+  const buffer = await localRenderer.render(campos, productPng, html);
   if (buffer.length > MAX_PNG_BYTES) throw new Error("O PNG gerado excede o limite de 8 MB.");
   if (buffer.length < 8 || !buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
     throw new Error("O gerador não devolveu um arquivo PNG válido.");
@@ -190,15 +145,6 @@ export async function processarFilaDeCriativos() {
         atualizarAssinatura.run(oferta.id, assinatura, agora);
       }
     }
-
-    // A configuração pode ser concluída depois do cadastro; pendências sem chave ficam visíveis no painel.
-    if (!process.env.GERADOR_IMAGEM_API_KEY) {
-      db.prepare(`UPDATE oferta_criativos SET status = 'erro', erro = ?, atualizado_em = ?
-        WHERE status = 'pendente'`).run("Configure GERADOR_IMAGEM_API_KEY para gerar o card.", new Date().toISOString());
-      return;
-    }
-    db.prepare(`UPDATE oferta_criativos SET status = 'pendente', erro = '', atualizado_em = ?
-      WHERE status = 'erro' AND tentativas = 0 AND erro LIKE 'Configure GERADOR_IMAGEM_API_KEY%'`).run(new Date().toISOString());
 
     const pendentes = db.prepare(`
       SELECT o.id, o.titulo, o.loja, o.preco, o.preco_antigo, o.desconto_pct, o.cupom, o.imagem_url,
@@ -263,14 +209,9 @@ export function anexarCriativo<T extends Record<string, unknown>>(oferta: T, req
   if (estado.arquivo) {
     let origem = new URL(req.url).origin;
     try {
-      const base = process.env.PEGA_URL_PUBLICA;
       const forwardedHost = req.headers.get("x-forwarded-host");
       const forwardedProto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
-      if (base) {
-        const urlBase = new URL(base);
-        if (urlBase.protocol === "https:") origem = urlBase.origin;
-      }
-      else if (forwardedHost && forwardedProto === "https") origem = `https://${forwardedHost.split(",")[0].trim()}`;
+      if (forwardedHost && forwardedProto === "https") origem = `https://${forwardedHost.split(",")[0].trim()}`;
     } catch {
       // Uma configuração incompleta não deve impedir as respostas de ofertas.
     }

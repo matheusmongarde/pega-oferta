@@ -23,6 +23,9 @@ fi
 echo "[1/3] Instalando dependências do painel..."
 npm install
 
+echo "Instalando Chromium usado pelo gerador local de cards..."
+npx playwright install chromium
+
 echo ""
 echo "[2/3] Instalando motor do WhatsApp (Multi-Instância QR)..."
 (cd servicos/whatsapp && npm install)
