@@ -8,7 +8,4 @@ services:
       - ./dados:/app/dados
     environment:
       - NEXT_PUBLIC_APP_URL=http://localhost:3000
-      - PEGA_URL_PUBLICA=${PEGA_URL_PUBLICA:-}
-      - GERADOR_IMAGEM_MCP_URL=${GERADOR_IMAGEM_MCP_URL:-https://gerador.isaaccelso.com.br/mcp}
-      - GERADOR_IMAGEM_API_KEY=${GERADOR_IMAGEM_API_KEY:-}
     restart: unless-stopped

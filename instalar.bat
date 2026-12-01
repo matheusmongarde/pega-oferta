@@ -41,6 +41,15 @@ if %errorlevel% neq 0 (
   exit /b 1
 )
 
+echo  Instalando Chromium usado pelo gerador local de cards...
+call npx playwright install chromium
+if %errorlevel% neq 0 (
+  color 0C
+  echo  [ERRO] Falha ao instalar Chromium para gerar os cards.
+  pause
+  exit /b 1
+)
+
 echo.
 echo  [2/3] Instalando motor do WhatsApp (Multi-Instancia QR)...
 pushd servicos\whatsapp

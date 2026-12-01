@@ -346,9 +346,12 @@ O card é gerado em segundo plano para cada oferta e refeito quando título, pre
 O painel escuta só em `127.0.0.1:3000`: ninguém de fora acessa direto. Para abrir no navegador, use um proxy com HTTPS na frente.
 
 ```bash
-./instalar.sh                    # instala tudo
-cp .env.example .env             # e coloque o seu domínio em NEXT_PUBLIC_APP_URL
-npm i -g pm2 && pm2 start "npm run producao" --name pega-oferta && pm2 save
+npm install
+npx playwright install --with-deps chromium
+(cd servicos/whatsapp && npm install)
+cp .env.example .env             # coloque seu domínio em NEXT_PUBLIC_APP_URL
+npm i -g pm2
+pm2 start "npm run producao" --name pega-oferta && pm2 save
 ```
 
 Proxy com HTTPS automático usando o [Caddy](https://caddyserver.com) (`/etc/caddy/Caddyfile`):
@@ -365,21 +368,15 @@ Só quer usar sem domínio? Acesse por túnel SSH, sem abrir porta nenhuma: `ssh
 
 ### Docker
 
-Para habilitar a geração automática, configure no `.env` a URL do MCP e a chave gerada no serviço Gerador de Imagem para Afiliados. Configure também `PEGA_URL_PUBLICA` com o domínio HTTPS do painel. Ela permite ao gerador acessar a imagem substituta quando uma oferta não tem foto.
-
-```env
-GERADOR_IMAGEM_MCP_URL=https://gerador.isaaccelso.com.br/mcp
-GERADOR_IMAGEM_API_KEY=sua-chave-do-gerador
-PEGA_URL_PUBLICA=https://ofertas.seudominio.com.br
-```
-
-As mesmas variáveis são usadas na instalação por PM2. No Docker, `docker-compose.yml` as repassa do `.env` para o container.
+O renderer do Gerador de Imagem para Afiliados está incorporado ao Pega Oferta e não usa o endpoint MCP nem uma API key. O container usa a imagem oficial do Playwright, que já inclui Chromium. A instalação local feita pelos scripts também baixa o Chromium.
 
 ```bash
 docker compose up -d --build
 ```
 
 A porta é publicada só em `127.0.0.1:3000`. Para acessar de fora, use o mesmo proxy com HTTPS.
+
+Ao instalar o projeto manualmente fora do Docker, rode `npx playwright install chromium` depois de `npm install`. Em servidores Linux, instale também as dependências de sistema do Chromium com `npx playwright install --with-deps chromium`.
 
 O WhatsApp por QR precisa de uma máquina ligada o tempo todo: seu computador ou uma VPS.
 

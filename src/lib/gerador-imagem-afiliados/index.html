@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gerador de Card de Oferta</title>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@1,700;1,800;1,900&family=Montserrat:wght@600;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style>
+:root{--bg:#f3f4f6;--panel:#fff;--text:#111;--muted:#666;--line:#d6d9de;--accent:#ff7a00;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17181a;--panel:#232427;--text:#f1f1f1;--muted:#a0a3a8;--line:#3a3c40;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#17181a;--panel:#232427;--text:#f1f1f1;--muted:#a0a3a8;--line:#3a3c40;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Montserrat,Arial,sans-serif}
+.app{display:flex;flex-wrap:wrap;gap:20px;padding:16px;max-width:1000px;margin:0 auto;justify-content:center}
+.prev{flex:0 0 auto;width:100%;max-width:400px}
+.box{width:100%;overflow:hidden;border-radius:10px;box-shadow:0 4px 18px #0003}
+.panel{flex:1 1 320px;max-width:480px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.panel h2{font-size:15px;margin:14px 0 8px;color:var(--accent)}
+.panel h2:first-child{margin-top:0}
+label{display:block;font-size:12px;color:var(--muted);margin:8px 0 3px;font-weight:600}
+input[type=text],input[type=color]{width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;font-size:14px}
+input[type=color]{padding:2px;height:36px}
+input[type=range]{width:100%}
+.row{display:flex;gap:8px}.row>div{flex:1}
+button{font:inherit;font-weight:800;font-size:14px;padding:10px 14px;border:0;border-radius:9px;background:var(--accent);color:#fff;cursor:pointer;width:100%;margin-top:8px}
+button.sec{background:var(--bg);color:var(--text);border:1px solid var(--line)}
+#ov{position:fixed;inset:0;background:#000d;display:none;flex-direction:column;align-items:center;justify-content:center;padding:16px;gap:10px;z-index:9}
+#ov img{max-height:80vh;max-width:100%;border-radius:8px}
+#ov p{color:#fff;font-size:14px;margin:0;text-align:center}
+#ov button{max-width:200px}
+
+/* ===== CARD (540x960, exporta em 1080x1920) ===== */
+#card{position:relative;width:540px;height:960px;background:linear-gradient(160deg,#f7f7f8,#e6e7ea);overflow:hidden;font-family:Montserrat,"Arial Black",Arial,sans-serif;transform-origin:top left;color:#111}
+#card svg.bg{position:absolute;inset:0;width:540px;height:960px}
+#card .abs{position:absolute}
+.pimg{z-index:1}
+.t1,.t2,.badge,.old{z-index:3}
+.t1{left:26px;top:78px;font-size:44px;font-weight:800;font-style:italic;color:#555;line-height:1}
+.t2{left:26px;top:128px;font-size:46px;font-weight:900;font-style:italic;line-height:1.12;width:340px;letter-spacing:-1px}
+.badge{right:18px;top:76px;background:linear-gradient(#f33,#c00);color:#fff;font-weight:900;font-style:italic;font-size:34px;padding:8px 22px;border-radius:18px;box-shadow:0 4px 8px #0003}
+.pimg{left:165px;top:232px;width:335px;height:238px;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.pimg img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 14px 10px #0003)}
+.old{left:36px;top:484px;font-size:22px;font-weight:700;font-style:italic;color:#555}
+.old s{text-decoration-color:#d00;text-decoration-thickness:2px}
+.pill{left:8px;top:520px;width:524px;height:150px;border-radius:40px;background:linear-gradient(#ffd817,#ffb800);border:3px solid #fff;box-shadow:0 4px 12px #0003;display:flex;align-items:center;justify-content:center;font-weight:900;font-style:italic;white-space:nowrap}
+.pill .rs{font-size:56px;margin-right:6px;margin-top:-6px}
+.pill .int{font-size:118px;letter-spacing:-5px;line-height:1}
+.pill .cts{font-size:60px;align-self:flex-start;margin-top:32px;margin-left:2px}
+.inst{left:0;width:540px;top:692px;text-align:center;font-size:24px;font-weight:600}
+.inst b{font-weight:800}
+.cup{left:95px;top:740px;width:350px;height:56px;border:2.5px dashed #111;border-radius:12px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:26px;font-weight:600;background:#fff8}
+.cup b{font-weight:800}
+.loja{left:24px;top:846px;font-size:24px;font-weight:800;line-height:60px}
+.btn{left:50%;transform:translateX(-50%);top:832px;height:62px;padding:0 26px;border-radius:31px;background:linear-gradient(#ffd817,#ffb800);border:5px solid #111;font-size:22px;font-weight:900;font-style:italic;display:flex;align-items:center;gap:10px;white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="prev"><div class="box" id="box">
+    <div id="card">
+      <svg class="bg" viewBox="0 0 540 960" preserveAspectRatio="none">
+        <defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff5a00"/><stop offset="1" stop-color="#ffb000"/></linearGradient></defs>
+        <path id="w1" d="M0 0H300C250 25 170 20 120 60C70 100 40 80 0 70Z" fill="url(#g1)"/>
+        <path id="w2" d="M380 0H540V210C520 130 470 110 430 60C410 35 400 15 380 0Z" fill="url(#g1)"/>
+        <path id="w3" d="M0 960V905C60 880 130 925 200 905C260 885 300 930 330 960Z" fill="url(#g1)"/>
+        <path id="w4" d="M540 960V900C500 915 470 935 440 960Z" fill="url(#g1)"/>
+      </svg>
+      <div class="abs t1" id="o_t1"></div>
+      <div class="abs t2" id="o_t2"></div>
+      <div class="abs pimg" id="pimg"><img id="o_img" alt=""></div>
+      <div class="abs badge" id="o_badge"></div>
+      <div class="abs old" id="o_old"></div>
+      <div class="abs pill"><span class="rs">R$</span><span class="int" id="o_int"></span><span class="cts" id="o_cts"></span></div>
+      <div class="abs inst" id="o_inst"></div>
+      <div class="abs cup" id="o_cup"></div>
+      <div class="abs btn"><span id="o_btn"></span><span>&#10095;</span></div>
+    </div>
+  </div></div>
+
+  <div class="panel">
+    <h2>Produto</h2>
+    <label>Linha pequena (ex.: Tênis)</label><input type="text" id="t1" value="Tênis">
+    <label>Nome do produto (use Enter não; quebra automática)</label><input type="text" id="t2" value="Boost Run W adidas Preto">
+    <label>Imagem do produto (o fundo branco é removido automaticamente)</label>
+    <input type="file" id="file" accept="image/*">
+    <div class="row"><div><label>Tamanho</label><input type="range" id="sc" min="40" max="180" value="100"></div>
+    <div><label>Horizontal</label><input type="range" id="px" min="-150" max="150" value="0"></div>
+    <div><label>Vertical</label><input type="range" id="py" min="-150" max="150" value="0"></div></div>
+    <h2>Preços</h2>
+    <div class="row"><div><label>De (preço antigo)</label><input type="text" id="old" value="499,99"></div>
+    <div><label>Por (preço atual)</label><input type="text" id="price" value="246,49"></div></div>
+    <div class="row"><div><label>Desconto</label><input type="text" id="disc" value="-51%"></div>
+    <div><label>Parcelas</label><input type="text" id="inst" value="Em até <b>10x</b> de <b>R$ 24,65</b> sem juros"></div></div>
+    <button class="sec" id="calc">Calcular desconto automático</button>
+    <h2>Rodapé</h2>
+    <label>Cupom</label><input type="text" id="cup" value="7HCMELI">
+    <label>Texto do botão</label><input type="text" id="btn" value="PEGAR OFERTA">
+    <h2>Cor do tema</h2>
+    <input type="color" id="color" value="#ff7a00">
+    <button id="dl">Baixar imagem (PNG 1080×1920)</button>
+  </div>
+</div>
+
+<div id="ov"><p>Imagem pronta. Se o download não iniciar, segure/clique com o botão direito e salve.</p><img id="res" alt=""><button id="close" class="sec">Fechar</button></div>
+
+<script>
+var $=function(i){return document.getElementById(i)};
+var card=$('card'),box=$('box');
+var SHOE='data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 370 330"><rect x="20" y="40" width="330" height="250" rx="24" fill="#ddd" stroke="#999" stroke-width="3" stroke-dasharray="10 8"/><text x="185" y="170" font-family="Arial" font-size="26" font-weight="700" text-anchor="middle" fill="#777">Envie a imagem</text><text x="185" y="205" font-family="Arial" font-size="20" text-anchor="middle" fill="#888">do produto</text></svg>');
+$('o_img').src=SHOE;
+
+function fit(){var w=Math.min(box.parentElement.clientWidth,400);var s=w/540;card.style.transform='scale('+s+')';box.style.width=w+'px';box.style.height=(960*s)+'px'}
+function esc(s){return s.replace(/[&<]/g,function(c){return c=='&'?'&amp;':'&lt;'})}
+function upd(){
+  $('o_t1').textContent=$('t1').value;
+  $('o_t2').textContent=$('t2').value;
+  $('o_badge').textContent=$('disc').value;
+  $('o_old').innerHTML='De <s>R$ '+esc($('old').value)+'</s> por';
+  var p=$('price').value.split(',');$('o_int').textContent=p[0];$('o_cts').textContent=p[1]?','+p[1]:'';
+  $('o_inst').innerHTML=$('inst').value;
+  $('o_cup').innerHTML='&#127903;&#65039; <span>Cupom: <b>'+esc($('cup').value)+'</b></span>';
+  $('o_btn').textContent=$('btn').value;
+  $('pimg').style.transform='translate('+$('px').value+'px,'+$('py').value+'px) scale('+($('sc').value/100)+')';
+  var c=$('color').value;
+  document.querySelectorAll('#g1 stop').forEach(function(s,i){s.setAttribute('stop-color',i?shade(c,40):c)});
+  document.documentElement.style.setProperty('--accent',c);
+}
+function shade(h,a){var n=parseInt(h.slice(1),16),r=Math.min(255,(n>>16)+a),g=Math.min(255,((n>>8)&255)+a),b=Math.min(255,(n&255)+a);return '#'+((1<<24)+(r<<16)+(g<<8)+b).toString(16).slice(1)}
+function num(s){return parseFloat(s.replace(/\./g,'').replace(',','.'))}
+document.querySelectorAll('.panel input').forEach(function(e){e.addEventListener('input',upd)});
+$('file').addEventListener('change',function(e){
+  var f=e.target.files[0];if(!f)return;var r=new FileReader();
+  r.onload=function(){$('sc').value=100;$('px').value=0;$('py').value=0;upd();rmbg(r.result)};r.readAsDataURL(f);
+});
+$('calc').onclick=function(){
+  var o=num($('old').value),p=num($('price').value);
+  if(o>0&&p>0){$('disc').value='-'+Math.round((1-p/o)*100)+'%';
+    $('inst').value='Em até <b>10x</b> de <b>R$ '+(p/10).toFixed(2).replace('.',',')+'</b> sem juros';upd()}
+};
+function rmbg(src){
+  var im=new Image();
+  im.onload=function(){
+    var w=im.naturalWidth,h=im.naturalHeight,cv=document.createElement('canvas');cv.width=w;cv.height=h;
+    var x=cv.getContext('2d');x.drawImage(im,0,0);var d=x.getImageData(0,0,w,h),a=d.data,seen=new Uint8Array(w*h),st=[];
+    function ok(i){return a[i*4+3]>0&&a[i*4]>225&&a[i*4+1]>225&&a[i*4+2]>225}
+    for(var i=0;i<w;i++){st.push(i,(h-1)*w+i)}for(var j=0;j<h;j++){st.push(j*w,j*w+w-1)}
+    while(st.length){var p=st.pop();if(seen[p]||!ok(p))continue;seen[p]=1;a[p*4+3]=0;
+      var px=p%w;if(px>0)st.push(p-1);if(px<w-1)st.push(p+1);if(p>=w)st.push(p-w);if(p<w*(h-1))st.push(p+w)}
+    x.putImageData(d,0,0);
+    var x0=w,y0=h,x1=0,y1=0;
+    for(var yy=0;yy<h;yy++)for(var xx=0;xx<w;xx++){if(a[(yy*w+xx)*4+3]>10){if(xx<x0)x0=xx;if(xx>x1)x1=xx;if(yy<y0)y0=yy;if(yy>y1)y1=yy}}
+    if(x1<=x0||y1<=y0){x0=0;y0=0;x1=w-1;y1=h-1}
+    var c2=document.createElement('canvas');c2.width=x1-x0+1;c2.height=y1-y0+1;
+    c2.getContext('2d').drawImage(cv,x0,y0,c2.width,c2.height,0,0,c2.width,c2.height);
+    $('o_img').src=c2.toDataURL('image/png');
+  };
+  im.onerror=function(){$('o_img').src=src};
+  im.src=src;
+}
+$('dl').onclick=function(){
+  var b=$('dl');b.textContent='Gerando…';
+  card.style.transform='none';
+  html2canvas(card,{scale:2,useCORS:true,backgroundColor:null,width:540,height:960}).then(function(cv){
+    fit();b.textContent='Baixar imagem (PNG 1080×1920)';
+    var url=cv.toDataURL('image/png');$('res').src=url;$('ov').style.display='flex';
+    try{var a=document.createElement('a');a.href=url;a.download='oferta.png';document.body.appendChild(a);a.click();a.remove()}catch(e){}
+  }).catch(function(){fit();b.textContent='Erro — tente novamente'});
+};
+$('close').onclick=function(){$('ov').style.display='none'};
+window.addEventListener('resize',fit);
+upd();fit();
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);
+</script>
+</body>
+</html>
