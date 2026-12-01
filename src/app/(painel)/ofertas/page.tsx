@@ -35,6 +35,7 @@ interface Oferta {
   exemplo: number;
   origem_label?: string;
   criado_em?: string;
+  criativo?: { status: string; imagem_url: string; erro?: string };
 }
 
 interface PreviewParse {
@@ -80,7 +81,6 @@ export default function OfertasPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [disparandoId, setDisparandoId] = useState<string | null>(null);
   const [ofertaCard, setOfertaCard] = useState<Oferta | null>(null);
-  const [identidade, setIdentidade] = useState({ arroba: "@pegaoferta", logo: "" });
   const [contagem, setContagem] = useState<Record<string, number>>({});
   const [sincronizando, setSincronizando] = useState(false);
 
@@ -111,17 +111,6 @@ export default function OfertasPage() {
     const id = window.setInterval(() => {
       carregar().catch(() => {});
     }, 15000);
-    fetch("/api/config")
-      .then((r) => r.json())
-      .then((d: { config?: { arroba_marca?: string; logo_data_url?: string } }) => {
-        if (d.config) {
-          setIdentidade({
-            arroba: d.config.arroba_marca || "@pegaoferta",
-            logo: d.config.logo_data_url || "",
-          });
-        }
-      })
-      .catch(() => {});
     return () => window.clearInterval(id);
   }, [carregar]);
 
@@ -667,8 +656,6 @@ export default function OfertasPage() {
       {ofertaCard && (
         <GeradorCardModal
           oferta={ofertaCard}
-          arrobaInicial={identidade.arroba}
-          logoInicial={identidade.logo}
           onClose={() => setOfertaCard(null)}
         />
       )}

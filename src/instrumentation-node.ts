@@ -1,6 +1,7 @@
 import { tickPilotoAutomatico } from "./lib/automacao";
 import { getDbGrupos, rodadaDeEnvios } from "./lib/grupos";
 import { religarLinksSemLoja } from "./lib/religar-links";
+import { processarFilaDeCriativos } from "./lib/gerador-criativos";
 
 // Prepara grupos/nichos e liga as fontes por nicho na primeira vez
 try {
@@ -13,6 +14,7 @@ const g = globalThis as typeof globalThis & {
   __pilotoTimer?: ReturnType<typeof setInterval>;
   __enviosTimer?: ReturnType<typeof setInterval>;
   __linksTimer?: ReturnType<typeof setInterval>;
+  __criativosTimer?: ReturnType<typeof setInterval>;
 };
 
 // Busca de ofertas: no ritmo que a pessoa configurou
@@ -38,4 +40,12 @@ if (!g.__linksTimer) {
   g.__linksTimer = setInterval(() => {
     religarLinksSemLoja().catch(() => {});
   }, 60_000);
+}
+
+// Gera e persiste os cards fora do fluxo de cadastro/coleta das ofertas.
+if (!g.__criativosTimer) {
+  setTimeout(() => processarFilaDeCriativos().catch(() => {}), 5_000);
+  g.__criativosTimer = setInterval(() => {
+    processarFilaDeCriativos().catch(() => {});
+  }, 20_000);
 }

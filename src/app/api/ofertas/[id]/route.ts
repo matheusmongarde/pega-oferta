@@ -1,12 +1,13 @@
+import { getDbV4 } from "@/lib/db-v4";
+import { anexarCriativo } from "@/lib/gerador-criativos";
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
 
 export async function PATCH(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const db = getDb();
+  const db = getDbV4();
   const body = (await req.json()) as {
     status?: string;
     titulo?: string;
@@ -42,12 +43,19 @@ export async function PATCH(
   return NextResponse.json({ oferta });
 }
 
+export async function GET(req: Request, context: { params: Promise<{ id: string }> }) {
+  const { id } = await context.params;
+  const oferta = getDbV4().prepare("SELECT * FROM ofertas WHERE id = ?").get(id) as Record<string, unknown> | undefined;
+  if (!oferta) return NextResponse.json({ erro: "Oferta nao encontrada." }, { status: 404 });
+  return NextResponse.json({ oferta: anexarCriativo(oferta, req) });
+}
+
 export async function DELETE(
   _req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const db = getDb();
+  const db = getDbV4();
   db.prepare("DELETE FROM ofertas WHERE id = ?").run(id);
   return NextResponse.json({ ok: true });
 }
