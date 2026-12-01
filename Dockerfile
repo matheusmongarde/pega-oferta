@@ -2,6 +2,7 @@ FROM mcr.microsoft.com/playwright:v1.65.1-noble AS base
 WORKDIR /app
 
 COPY package.json package-lock.json* ./
+COPY scripts/install-playwright.mjs ./scripts/install-playwright.mjs
 RUN npm ci
 
 COPY . .

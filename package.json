@@ -9,6 +9,7 @@
     "node": ">=22.5"
   },
   "scripts": {
+    "postinstall": "node scripts/install-playwright.mjs",
     "dev": "next dev -H 127.0.0.1",
     "build": "next build",
     "start": "next start -H 127.0.0.1",
