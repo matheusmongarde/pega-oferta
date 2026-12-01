@@ -282,11 +282,54 @@ Cole em **Contas de Afiliado**. Não sabe qual é a sua? Gere um link no portal 
 
 | Método | Rota | Faz |
 | --- | --- | --- |
+| `GET` | `/api/v1/docs` | documentação OpenAPI dos endpoints de ofertas em JSON |
 | `GET` | `/api/v1/status` | saúde da operação, WhatsApp conectados e contadores |
 | `GET` | `/api/v1/grupos` | grupos do WhatsApp conectados |
-| `GET` / `POST` | `/api/v1/ofertas` | lista ou manda ofertas novas para o catálogo |
+| `GET` / `POST` | `/api/v1/ofertas` | busca ofertas ou cadastra uma oferta no catálogo |
+| `GET` | `/api/v1/ofertas/{id}` | consulta todos os dados de uma oferta pelo ID |
 | `POST` | `/api/v1/disparar` | dispara uma oferta nos grupos escolhidos |
 | `GET` / `POST` | `/api/v1/cupons` | lista ou cadastra cupons no Radar |
+
+### Consultar ofertas
+
+Todas as rotas `/api/v1` usam o token no cabeçalho `Authorization: Bearer SEU_TOKEN`. A resposta inclui os campos da oferta, `imagem_url` com o endereço da imagem e `nichos` como uma lista de IDs.
+
+```http
+GET /api/v1/ofertas?q=fone&pagina=1&limite=20
+GET /api/v1/ofertas?id=ofr_a1b2c3
+GET /api/v1/ofertas?titulo=fone&loja=amazon&nicho=tech&status=aprovada
+GET /api/v1/ofertas/ofr_a1b2c3
+```
+
+`q` busca por título, ID, loja ou nicho. Os filtros específicos `id`, `titulo`, `loja`, `nicho` e `status` podem ser combinados; quando vários são enviados, todos precisam corresponder. O ID é exato, título/loja/nicho aceitam correspondência parcial, e `nicho` procura nos IDs de classificação (`tech`, `casa`, `beleza` etc.). `pagina` começa em 1; `limite` aceita de 1 a 100 e usa 50 por padrão.
+
+A listagem retorna HTTP `200`, inclusive quando não há resultados. A imagem é referenciada pela URL salva no campo `imagem_url`; se a coleta não encontrou uma imagem, esse campo vem vazio.
+
+```json
+{
+  "ofertas": [
+    {
+      "id": "ofr_a1b2c3",
+      "titulo": "Fone Bluetooth",
+      "loja": "amazon",
+      "preco": 149.9,
+      "imagem_url": "https://exemplo.com/fone.jpg",
+      "nichos": ["tech"],
+      "status": "aprovada"
+    }
+  ],
+  "paginacao": {
+    "pagina": 1,
+    "limite": 20,
+    "total": 1,
+    "total_paginas": 1,
+    "tem_anterior": false,
+    "tem_proxima": false
+  }
+}
+```
+
+`GET /api/v1/ofertas/{id}` retorna `{ "oferta": { ... } }`; se o ID não existir, responde HTTP `404`. A especificação OpenAPI em JSON está disponível em `GET /api/v1/docs` e exige o mesmo token.
 
 ## Subir em produção
 
