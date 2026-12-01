@@ -9,6 +9,7 @@ import { registrarPrecoHistorico } from "@/lib/db-v3";
 import { autenticarApiV1 } from "@/lib/api-tokens";
 import { classificarOfertasPendentes } from "@/lib/grupos";
 import { classificarNichos } from "@/lib/nichos";
+import { anexarCriativo } from "@/lib/gerador-criativos";
 
 export const dynamic = "force-dynamic";
 
@@ -87,7 +88,7 @@ export async function GET(req: Request) {
   const ofertas = db
     .prepare(`SELECT * FROM ofertas ${filtroSql} ORDER BY criado_em DESC LIMIT ? OFFSET ?`)
     .all(...params, limite, (pagina - 1) * limite)
-    .map((oferta) => normalizarOferta(oferta as Record<string, unknown>));
+    .map((oferta) => anexarCriativo(normalizarOferta(oferta as Record<string, unknown>), req));
   const totalPaginas = Math.ceil(total / limite);
 
   return NextResponse.json({
@@ -175,6 +176,6 @@ export async function POST(req: Request) {
   if (parseada.cupom) registrarCupomAutomatico(parseada.cupom, parseada.loja, parseada.titulo);
   registrarPrecoHistorico(parseada.hash_dedup, parseada.preco);
   const disparo = body.disparar ? await dispararOferta(id) : null;
-  const oferta = db.prepare("SELECT * FROM ofertas WHERE id = ?").get(id);
-  return NextResponse.json({ oferta, disparo }, { status: 201 });
+  const oferta = db.prepare("SELECT * FROM ofertas WHERE id = ?").get(id) as Record<string, unknown> | undefined;
+  return NextResponse.json({ oferta: oferta ? anexarCriativo(oferta, req) : null, disparo }, { status: 201 });
 }

@@ -9,7 +9,7 @@ const documentacao = {
     title: "Pega Oferta API",
     version: "1.0.0",
     description:
-      "API para consultar e cadastrar ofertas. A listagem inclui os dados completos salvos no catalogo, inclusive imagem_url e nichos. Todas as rotas desta API exigem um token.",
+      "API para consultar e cadastrar ofertas. A listagem inclui os dados completos salvos no catalogo, inclusive imagem_url, criativo e nichos. Todas as rotas desta API exigem um token.",
   },
   servers: [{ url: "/", description: "Mesmo dominio da instalacao Pega Oferta" }],
   security: [{ bearerToken: [] }],
@@ -107,7 +107,7 @@ const documentacao = {
     "/api/v1/ofertas/{id}": {
       get: {
         summary: "Consultar uma oferta pelo ID",
-        description: "Retorna todos os campos da oferta, inclusive imagem_url e nichos.",
+        description: "Retorna todos os campos da oferta, inclusive imagem_url, criativo e nichos.",
         parameters: [{ name: "id", in: "path", required: true, description: "ID exato da oferta.", schema: { type: "string" } }],
         responses: {
           "200": {
@@ -120,6 +120,7 @@ const documentacao = {
       },
     },
   },
+  },
   components: {
     securitySchemes: {
       bearerToken: { type: "http", scheme: "bearer", description: "Token criado em Conexoes → API do Sistema & Tokens." },
@@ -127,19 +128,30 @@ const documentacao = {
     schemas: {
       Oferta: {
         type: "object",
-        description: "Registro completo da oferta. imagem_url contem o endereco da imagem; nichos e uma lista de IDs de classificacao.",
+        description: "Registro completo da oferta. imagem_url contem o endereco da foto do produto; criativo contem o estado e o PNG gerado; nichos e uma lista de IDs de classificacao.",
         properties: {
           id: { type: "string" }, marca_id: { type: "string" }, fonte_id: { type: ["string", "null"] },
           titulo: { type: "string" }, loja: { type: "string" }, preco: { type: "number" },
           preco_antigo: { type: ["number", "null"] }, desconto_pct: { type: ["integer", "null"] },
           cupom: { type: "string" }, url_original: { type: "string" }, url_afiliado: { type: "string" },
           imagem_url: { type: "string", description: "URL da imagem do produto; pode estar vazia se nenhuma imagem foi encontrada." },
+          criativo: {
+            type: "object",
+            description: "Card PNG 9:16 gerado automaticamente. A imagem_url aponta para o PNG; status pode ser pendente, gerando, pronto ou erro.",
+            properties: {
+              status: { type: "string", enum: ["pendente", "gerando", "pronto", "erro"] },
+              imagem_url: { type: "string", format: "uri", description: "URL direta do PNG salvo no Pega Oferta; vazia enquanto não estiver disponível." },
+              atualizado_em: { type: "string", format: "date-time" },
+              erro: { type: "string" },
+            },
+            required: ["status", "imagem_url", "atualizado_em", "erro"],
+          },
           hash_dedup: { type: "string" }, status: { type: "string", enum: ["nova", "aprovada", "enviada", "descartada"] },
           cliques: { type: "integer" }, exemplo: { type: "integer" }, nichos: { type: "array", items: { type: "string" } },
           origem_label: { type: "string" }, texto_original: { type: "string" }, criado_em: { type: "string", format: "date-time" },
           enviada_em: { type: ["string", "null"], format: "date-time" },
         },
-        required: ["id", "marca_id", "titulo", "loja", "preco", "imagem_url", "status", "nichos", "criado_em"],
+        required: ["id", "marca_id", "titulo", "loja", "preco", "imagem_url", "criativo", "status", "nichos", "criado_em"],
       },
       Paginacao: {
         type: "object",

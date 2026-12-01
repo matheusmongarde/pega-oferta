@@ -292,7 +292,7 @@ Cole em **Contas de Afiliado**. Não sabe qual é a sua? Gere um link no portal 
 
 ### Consultar ofertas
 
-Todas as rotas `/api/v1` usam o token no cabeçalho `Authorization: Bearer SEU_TOKEN`. A resposta inclui os campos da oferta, `imagem_url` com o endereço da imagem e `nichos` como uma lista de IDs.
+Todas as rotas `/api/v1` usam o token no cabeçalho `Authorization: Bearer SEU_TOKEN`. A resposta inclui os campos da oferta, `imagem_url` com o endereço da foto do produto, `nichos` como uma lista de IDs e `criativo` com o estado e a URL direta do card PNG.
 
 ```http
 GET /api/v1/ofertas?q=fone&pagina=1&limite=20
@@ -303,7 +303,9 @@ GET /api/v1/ofertas/ofr_a1b2c3
 
 `q` busca por título, ID, loja ou nicho. Os filtros específicos `id`, `titulo`, `loja`, `nicho` e `status` podem ser combinados; quando vários são enviados, todos precisam corresponder. O ID é exato, título/loja/nicho aceitam correspondência parcial, e `nicho` procura nos IDs de classificação (`tech`, `casa`, `beleza` etc.). `pagina` começa em 1; `limite` aceita de 1 a 100 e usa 50 por padrão.
 
-A listagem retorna HTTP `200`, inclusive quando não há resultados. A imagem é referenciada pela URL salva no campo `imagem_url`; se a coleta não encontrou uma imagem, esse campo vem vazio.
+A listagem retorna HTTP `200`, inclusive quando não há resultados. O campo `imagem_url` continua sendo a foto do produto. `criativo.imagem_url` aponta para o PNG 1080×1920 salvo no próprio Pega Oferta; `criativo.status` pode ser `pendente`, `gerando`, `pronto` ou `erro`.
+
+O card é gerado em segundo plano para cada oferta e refeito quando título, preço, cupom ou foto mudam. O arquivo fica em `dados/criativos/`, no mesmo volume persistente do SQLite, então não depende do prazo de 30 dias do gerador. O modal Story mostra o estado, baixa o PNG e permite pedir uma nova geração.
 
 ```json
 {
@@ -314,6 +316,12 @@ A listagem retorna HTTP `200`, inclusive quando não há resultados. A imagem é
       "loja": "amazon",
       "preco": 149.9,
       "imagem_url": "https://exemplo.com/fone.jpg",
+      "criativo": {
+        "status": "pronto",
+        "imagem_url": "https://ofertas.exemplo.com/media/ofertas/ofr_a1b2c3.png?v=2026-12-01T18%3A00%3A00.000Z",
+        "atualizado_em": "2026-12-01T18:00:00.000Z",
+        "erro": ""
+      },
       "nichos": ["tech"],
       "status": "aprovada"
     }
@@ -356,6 +364,16 @@ Só quer usar sem domínio? Acesse por túnel SSH, sem abrir porta nenhuma: `ssh
 > **Não** abra a porta 3000 no firewall e **não** rode `npm run dev` / `npm run tudo` na VPS: são para o seu computador.
 
 ### Docker
+
+Para habilitar a geração automática, configure no `.env` a URL do MCP e a chave gerada no serviço Gerador de Imagem para Afiliados. Configure também `PEGA_URL_PUBLICA` com o domínio HTTPS do painel. Ela permite ao gerador acessar a imagem substituta quando uma oferta não tem foto.
+
+```env
+GERADOR_IMAGEM_MCP_URL=https://gerador.isaaccelso.com.br/mcp
+GERADOR_IMAGEM_API_KEY=sua-chave-do-gerador
+PEGA_URL_PUBLICA=https://ofertas.seudominio.com.br
+```
+
+As mesmas variáveis são usadas na instalação por PM2. No Docker, `docker-compose.yml` as repassa do `.env` para o container.
 
 ```bash
 docker compose up -d --build

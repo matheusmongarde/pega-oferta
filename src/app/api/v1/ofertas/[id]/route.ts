@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { autenticarApiV1 } from "@/lib/api-tokens";
 import { getDbV4 } from "@/lib/db-v4";
 import { classificarOfertasPendentes } from "@/lib/grupos";
+import { anexarCriativo } from "@/lib/gerador-criativos";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,7 @@ export async function GET(
 
   return NextResponse.json({
     oferta: {
-      ...oferta,
+      ...anexarCriativo(oferta, req),
       nichos: String(oferta.nichos || "")
         .split(",")
         .map((nicho) => nicho.trim())

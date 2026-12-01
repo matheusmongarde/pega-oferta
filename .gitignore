@@ -4,6 +4,7 @@ out/
 dados/*.db
 dados/*.db-wal
 dados/*.db-shm
+dados/criativos/
 dados/segredo-interno
 dados/segredo-interno.*
 .env

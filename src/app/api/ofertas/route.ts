@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
-import { expirarOfertasAntigas, getDb, gerarId, type Marca, type Oferta } from "@/lib/db";
+import { expirarOfertasAntigas, gerarId, type Marca, type Oferta } from "@/lib/db";
+import { getDbV4 } from "@/lib/db-v4";
+import { anexarCriativo } from "@/lib/gerador-criativos";
 import { parsearTextoOferta } from "@/lib/parser";
 import { jaExisteRecente } from "@/lib/coletor";
 import { registrarCupomAutomatico } from "@/lib/scraper-og";
@@ -7,7 +9,7 @@ import { registrarPrecoHistorico } from "@/lib/db-v3";
 
 export async function GET(req: Request) {
   expirarOfertasAntigas();
-  const db = getDb();
+  const db = getDbV4();
   const { searchParams } = new URL(req.url);
   const status = searchParams.get("status");
   const loja = searchParams.get("loja");
@@ -36,7 +38,7 @@ export async function GET(req: Request) {
   }
 
   sql += " ORDER BY criado_em DESC LIMIT 1000";
-  const ofertas = db.prepare(sql).all(...params) as unknown as Oferta[];
+  const ofertas = (db.prepare(sql).all(...params) as unknown as Oferta[]).map((oferta) => anexarCriativo(oferta as unknown as Record<string, unknown>, req));
 
   // Contagem real por status (mesma regra do menu lateral), sem exemplos
   const linhas = db
@@ -54,7 +56,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const db = getDb();
+  const db = getDbV4();
   const body = (await req.json()) as {
     texto?: string;
     marca_id?: string;
@@ -119,12 +121,12 @@ export async function POST(req: Request) {
 
   if (parseada.cupom) registrarCupomAutomatico(parseada.cupom, parseada.loja, parseada.titulo);
   registrarPrecoHistorico(parseada.hash_dedup, parseada.preco);
-  const oferta = db.prepare("SELECT * FROM ofertas WHERE id = ?").get(id);
-  return NextResponse.json({ oferta, parseada }, { status: 201 });
+  const oferta = db.prepare("SELECT * FROM ofertas WHERE id = ?").get(id) as Record<string, unknown> | undefined;
+  return NextResponse.json({ oferta: oferta ? anexarCriativo(oferta, req) : null, parseada }, { status: 201 });
 }
 
 export async function DELETE(req: Request) {
-  const db = getDb();
+  const db = getDbV4();
   const { searchParams } = new URL(req.url);
   if (searchParams.get("exemplos") === "1") {
     db.prepare("DELETE FROM ofertas WHERE exemplo = 1").run();

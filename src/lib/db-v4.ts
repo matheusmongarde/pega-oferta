@@ -81,6 +81,37 @@ export function getDbV4() {
       detalhe TEXT NOT NULL DEFAULT '',
       criado_em TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS oferta_criativos (
+      oferta_id TEXT PRIMARY KEY,
+      status TEXT NOT NULL DEFAULT 'pendente',
+      assinatura TEXT NOT NULL DEFAULT '',
+      arquivo TEXT NOT NULL DEFAULT '',
+      tentativas INTEGER NOT NULL DEFAULT 0,
+      tentar_apos TEXT,
+      erro TEXT NOT NULL DEFAULT '',
+      atualizado_em TEXT NOT NULL
+    );
+
+    CREATE TRIGGER IF NOT EXISTS ofertas_criativo_pendente
+    AFTER INSERT ON ofertas
+    WHEN NEW.exemplo = 0
+    BEGIN
+      INSERT OR IGNORE INTO oferta_criativos (oferta_id, status, atualizado_em)
+      VALUES (NEW.id, 'pendente', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS ofertas_criativo_atualizado
+    AFTER UPDATE OF titulo, loja, preco, preco_antigo, desconto_pct, cupom, imagem_url ON ofertas
+    WHEN OLD.titulo IS NOT NEW.titulo OR OLD.loja IS NOT NEW.loja OR OLD.preco IS NOT NEW.preco
+      OR OLD.preco_antigo IS NOT NEW.preco_antigo OR OLD.desconto_pct IS NOT NEW.desconto_pct
+      OR OLD.cupom IS NOT NEW.cupom OR OLD.imagem_url IS NOT NEW.imagem_url
+    BEGIN
+      INSERT INTO oferta_criativos (oferta_id, status, assinatura, tentativas, tentar_apos, erro, atualizado_em)
+      VALUES (NEW.id, 'pendente', '', 0, NULL, '', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      ON CONFLICT(oferta_id) DO UPDATE SET status = 'pendente', assinatura = '', tentativas = 0,
+        tentar_apos = NULL, erro = '', atualizado_em = excluded.atualizado_em;
+    END;
   `);
 
   try {
