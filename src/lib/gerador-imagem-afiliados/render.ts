@@ -40,7 +40,7 @@ export class CardRenderer {
         return typeof view.upd === "function" && typeof view.rmbg === "function";
       });
       await page.evaluate(async ({ values, imageUrl }) => {
-        const view = window as unknown as Window & { upd: () => void; rmbg: (url: string) => void };
+        const view = window as unknown as Window & { upd: () => void; fitTitle: () => void; rmbg: (url: string) => void };
         const el = (id: string) => document.getElementById(id) as HTMLInputElement | null;
         const mapping: Record<string, string> = {
           t1: values.linha_pequena,
@@ -78,6 +78,7 @@ export class CardRenderer {
           }, 50);
         });
         await document.fonts.ready;
+        view.fitTitle();
         document.body.style.margin = "0";
         const app = document.querySelector<HTMLElement>(".app");
         const preview = document.querySelector<HTMLElement>(".prev");
