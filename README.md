@@ -347,7 +347,6 @@ O painel escuta só em `127.0.0.1:3000`: ninguém de fora acessa direto. Para ab
 
 ```bash
 npm install
-npx playwright install --with-deps chromium
 (cd servicos/whatsapp && npm install)
 cp .env.example .env             # coloque seu domínio em NEXT_PUBLIC_APP_URL
 npm i -g pm2
@@ -368,7 +367,7 @@ Só quer usar sem domínio? Acesse por túnel SSH, sem abrir porta nenhuma: `ssh
 
 ### Docker
 
-O renderer do Gerador de Imagem para Afiliados está incorporado ao Pega Oferta e não usa o endpoint MCP nem uma API key. O container usa a imagem oficial do Playwright, que já inclui Chromium. A instalação local feita pelos scripts também baixa o Chromium.
+O renderer do Gerador de Imagem para Afiliados está incorporado ao Pega Oferta e não usa o endpoint MCP nem uma API key. O `npm install` instala o Chromium automaticamente quando necessário; em Linux, se executado como root, também instala as dependências de sistema. O Dockerfile usa a imagem oficial do Playwright, que já inclui Chromium.
 
 ```bash
 docker compose up -d --build
@@ -376,7 +375,7 @@ docker compose up -d --build
 
 A porta é publicada só em `127.0.0.1:3000`. Para acessar de fora, use o mesmo proxy com HTTPS.
 
-Ao instalar o projeto manualmente fora do Docker, rode `npx playwright install chromium` depois de `npm install`. Em servidores Linux, instale também as dependências de sistema do Chromium com `npx playwright install --with-deps chromium`.
+Se uma instalação Linux sem privilégios de root não conseguir abrir o Chromium, rode `npx playwright install --with-deps chromium` com permissões para instalar dependências do sistema.
 
 O WhatsApp por QR precisa de uma máquina ligada o tempo todo: seu computador ou uma VPS.
 
