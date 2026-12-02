@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { getDb, type Marca } from "@/lib/db";
 import { converterLinkAfiliado } from "@/lib/afiliado";
+import { getDiretorioDados } from "@/lib/diretorio-dados";
 
 export interface PadraoCupom {
   estilo: "oficial" | "dark" | "personalizado";
@@ -44,7 +45,7 @@ export const PADRAO_CUPOM_DEFAULT: PadraoCupom = {
 };
 
 export function caminhoPadraoCupom(): string {
-  const dir = path.join(process.cwd(), "dados");
+  const dir = getDiretorioDados();
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   return path.join(dir, "padrao-cupom.json");
 }

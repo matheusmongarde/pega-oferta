@@ -2,10 +2,27 @@ services:
   pega-oferta:
     build: .
     ports:
-      # So esta maquina acessa. Para publicar, use um proxy com HTTPS (Caddy/Nginx) na frente.
+      # O proxy HTTPS deve acessar esta porta pela rede Docker; nao publique o servico Baileys.
       - "127.0.0.1:3000:3000"
     volumes:
       - ./dados:/app/dados
     environment:
-      - NEXT_PUBLIC_APP_URL=http://localhost:3000
+      NODE_ENV: production
+      PEGA_DOCKER: "1"
+      PEGA_DADOS_DIR: /app/dados
+      APP_URL: http://127.0.0.1:3000
+      WHATSAPP_URL: http://127.0.0.1:4320
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+      PEGA_HOSTS_PERMITIDOS: ${PEGA_HOSTS_PERMITIDOS:-}
     restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - FOWNER
+      - SETGID
+      - SETUID

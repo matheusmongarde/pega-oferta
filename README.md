@@ -159,6 +159,8 @@ Valeu ao [@robsonrogerio](https://x.com/robsonrogerio) pelo relato de segurança
 
 O seu banco fica na pasta `dados/`, que o Git **não mexe**. Na primeira vez que a versão nova sobe, ela só **acrescenta** tabelas e fontes novas: nada é apagado nem renomeado. Mesmo assim, faça a cópia de segurança.
 
+No Docker ou Dokploy, monte um volume persistente em `/app/dados`. Ele guarda o SQLite, as configurações, os criativos e as sessões do WhatsApp. Use o mesmo volume em todos os deploys e mantenha uma única réplica, pois as automações e o SQLite rodam dentro do aplicativo.
+
 **Mac / Linux**
 
 ```bash
@@ -367,15 +369,26 @@ Só quer usar sem domínio? Acesse por túnel SSH, sem abrir porta nenhuma: `ssh
 
 ### Docker
 
-O renderer do Gerador de Imagem para Afiliados está incorporado ao Pega Oferta e não usa o endpoint MCP nem uma API key. O `npm install` instala o Chromium automaticamente quando necessário; em Linux, se executado como root, também instala as dependências de sistema. O Dockerfile usa a imagem oficial do Playwright, que já inclui Chromium.
+O Dockerfile instala o painel, o serviço Baileys do WhatsApp e o Chromium do Gerador de Imagem. O container inicia painel, WhatsApp, coletor e piloto automático. O serviço do WhatsApp fica restrito ao próprio container; só a porta `3000` atende o proxy.
 
 ```bash
 docker compose up -d --build
 ```
 
-A porta é publicada só em `127.0.0.1:3000`. Para acessar de fora, use o mesmo proxy com HTTPS.
+A pasta `./dados` é montada em `/app/dados`, então a atualização da imagem mantém banco, login, tags, integrações, criativos e sessões conectadas. A porta é publicada só em `127.0.0.1:3000`; para acessar de fora, use um proxy com HTTPS. Faça backup da pasta/volume antes de atualizar.
 
-Se uma instalação Linux sem privilégios de root não conseguir abrir o Chromium, rode `npx playwright install --with-deps chromium` com permissões para instalar dependências do sistema.
+#### Dokploy: instalação direto do GitHub
+
+1. Crie uma **Application** e conecte o repositório GitHub do Pega Oferta.
+2. Selecione o build do tipo **Dockerfile**. Use como diretório raiz a pasta do repositório que contém `Dockerfile` e `package.json`.
+3. Configure a porta do container como `3000` e associe um domínio com HTTPS pelo proxy do Dokploy.
+4. Em **Persistent Storage**, crie um volume e monte-o em `/app/dados`. Preserve esse mesmo volume nos próximos deploys.
+5. Cadastre `NEXT_PUBLIC_APP_URL` com a URL pública completa, por exemplo `https://ofertas.seudominio.com.br`. Se for acessar também por outro domínio ou IP, liste os adicionais em `PEGA_HOSTS_PERMITIDOS`, separados por vírgula.
+6. Faça o deploy e abra `https://ofertas.seudominio.com.br/instalar` para criar a conta.
+
+O container cria e persiste automaticamente o segredo usado entre os processos, e executa o aplicativo com um usuário sem privilégios. Não publique a porta `4320`, não monte o volume sobre `/app` e mantenha uma réplica. Antes de atualizar o código, faça backup/snapshot do volume persistente; no deploy seguinte, selecione o mesmo volume em `/app/dados`.
+
+Para mover uma instalação existente para o Dokploy, copie a pasta `dados/` para o volume persistente. Para manter o WhatsApp já conectado, copie também as pastas `.sessao` e `.sessao-*`, além de `.espelho.json` e `.instancias.json`, de `servicos/whatsapp/` para a subpasta `whatsapp/` dentro desse volume.
 
 O WhatsApp por QR precisa de uma máquina ligada o tempo todo: seu computador ou uma VPS.
 

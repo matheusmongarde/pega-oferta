@@ -1,6 +1,7 @@
 node_modules/
 .next/
 out/
+dados/
 dados/*.db
 dados/*.db-wal
 dados/*.db-shm
