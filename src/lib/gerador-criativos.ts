@@ -11,6 +11,7 @@ import { CardRenderer, type CamposCardOferta } from "./gerador-imagem-afiliados/
 
 const MAX_PNG_BYTES = 8 * 1024 * 1024;
 const LIMITE_POR_CICLO = 1;
+const VERSAO_LAYOUT = "2";
 
 type OfertaParaCriativo = {
   id: string;
@@ -30,6 +31,7 @@ function assinaturaOferta(oferta: OfertaParaCriativo, arroba: string) {
   return crypto
     .createHash("sha256")
     .update(JSON.stringify({
+      layout: VERSAO_LAYOUT,
       titulo: oferta.titulo,
       loja: oferta.loja,
       preco: oferta.preco,
@@ -57,7 +59,7 @@ async function getRenderer() {
   return { renderer: novoRenderer, html };
 }
 
-async function gerarPng(oferta: OfertaParaCriativo, arroba: string) {
+async function gerarPng(oferta: OfertaParaCriativo) {
   const preco = Number(oferta.preco);
   if (!(preco > 0)) throw new Error("A oferta precisa ter preço atual maior que zero para gerar o card.");
   const precoAntigo = Number(oferta.preco_antigo);
@@ -72,13 +74,13 @@ async function gerarPng(oferta: OfertaParaCriativo, arroba: string) {
       ? `-${Math.round((1 - preco / precoDe) * 100)}%`
       : "";
   const campos: CamposCardOferta = {
-    nome_produto: oferta.titulo.trim().slice(0, 90) || "Oferta do dia",
+    nome_produto: oferta.titulo.trim() || "Oferta do dia",
     imagem_tamanho: 100,
     imagem_horizontal: 0,
     imagem_vertical: 0,
     preco_antigo: precoDe.toFixed(2).replace(".", ","),
     preco_atual: preco.toFixed(2).replace(".", ","),
-    linha_pequena: `${oferta.loja.toUpperCase()} · ${arroba}`.slice(0, 40),
+    linha_pequena: "",
     desconto,
     parcelas: "",
     cupom: oferta.cupom.slice(0, 32),
@@ -107,11 +109,14 @@ export async function processarFilaDeCriativos() {
     const arroba = getConfigOperacao().arroba_marca || "@pegaoferta";
     const agora = new Date().toISOString();
     const marcaSalva = db.prepare("SELECT valor FROM configuracoes WHERE chave = 'criativos_arroba'").get() as { valor: string } | undefined;
-    if (marcaSalva?.valor !== arroba) {
+    const layoutSalvo = db.prepare("SELECT valor FROM configuracoes WHERE chave = 'criativos_layout'").get() as { valor: string } | undefined;
+    if (marcaSalva?.valor !== arroba || layoutSalvo?.valor !== VERSAO_LAYOUT) {
       db.prepare(`UPDATE oferta_criativos SET status = 'pendente', assinatura = '', tentativas = 0,
         tentar_apos = NULL, erro = '', atualizado_em = ?`).run(agora);
       db.prepare(`INSERT INTO configuracoes (chave, valor) VALUES ('criativos_arroba', ?)
         ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor`).run(arroba);
+      db.prepare(`INSERT INTO configuracoes (chave, valor) VALUES ('criativos_layout', ?)
+        ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor`).run(VERSAO_LAYOUT);
     }
     const arquivosOrfaos = db.prepare(`SELECT c.oferta_id, c.arquivo FROM oferta_criativos c
       LEFT JOIN ofertas o ON o.id = c.oferta_id WHERE o.id IS NULL`).all() as Array<{ oferta_id: string; arquivo: string }>;
@@ -164,7 +169,7 @@ export async function processarFilaDeCriativos() {
     for (const oferta of pendentes) {
       marcarGerando.run(new Date().toISOString(), oferta.id);
       try {
-        const png = await gerarPng(oferta, arroba);
+        const png = await gerarPng(oferta);
         const diretorio = path.join(process.cwd(), "dados", "criativos");
         await fs.mkdir(diretorio, { recursive: true });
         const arquivo = nomeArquivo(oferta.id);
