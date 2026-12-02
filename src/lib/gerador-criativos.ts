@@ -6,6 +6,7 @@ import path from "node:path";
 import sharp from "sharp";
 import { getConfigOperacao } from "./db";
 import { getDbV4 } from "./db-v4";
+import { getDiretorioDados } from "./diretorio-dados";
 import { fetchProductImage } from "./gerador-imagem-afiliados/http-image";
 import { CardRenderer, type CamposCardOferta } from "./gerador-imagem-afiliados/render";
 
@@ -122,7 +123,7 @@ export async function processarFilaDeCriativos() {
       LEFT JOIN ofertas o ON o.id = c.oferta_id WHERE o.id IS NULL`).all() as Array<{ oferta_id: string; arquivo: string }>;
     for (const orfao of arquivosOrfaos) {
       if (/^[a-f0-9]{64}\.png$/.test(orfao.arquivo)) {
-        await fs.rm(path.join(process.cwd(), "dados", "criativos", orfao.arquivo), { force: true }).catch(() => {});
+        await fs.rm(path.join(getDiretorioDados(), "criativos", orfao.arquivo), { force: true }).catch(() => {});
       }
       db.prepare("DELETE FROM oferta_criativos WHERE oferta_id = ?").run(orfao.oferta_id);
     }
@@ -170,7 +171,7 @@ export async function processarFilaDeCriativos() {
       marcarGerando.run(new Date().toISOString(), oferta.id);
       try {
         const png = await gerarPng(oferta);
-        const diretorio = path.join(process.cwd(), "dados", "criativos");
+        const diretorio = path.join(getDiretorioDados(), "criativos");
         await fs.mkdir(diretorio, { recursive: true });
         const arquivo = nomeArquivo(oferta.id);
         const destino = path.join(diretorio, arquivo);
@@ -239,7 +240,7 @@ export async function lerArquivoCriativo(ofertaId: string) {
   const row = dadosCriativo(ofertaId);
   if (!row.arquivo || !/^[a-f0-9]{64}\.png$/.test(row.arquivo)) return null;
   try {
-    return await fs.readFile(path.join(process.cwd(), "dados", "criativos", row.arquivo));
+    return await fs.readFile(path.join(getDiretorioDados(), "criativos", row.arquivo));
   } catch {
     return null;
   }

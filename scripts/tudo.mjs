@@ -9,7 +9,7 @@ function subir(nome, comando, args, cwd) {
   const proc = spawn(comando, args, {
     cwd,
     stdio: "inherit",
-    shell: process.platform === "win32",
+    shell: process.platform === "win32" && comando !== process.execPath,
   });
   proc.on("exit", (code) => {
     console.log(`[${nome}] encerrado (codigo ${code ?? 0})`);
@@ -21,6 +21,7 @@ const raiz = process.cwd();
 const waDir = path.join(raiz, "servicos", "whatsapp");
 const appUrl = (process.env.APP_URL || "http://127.0.0.1:3000").replace(/\/+$/, "");
 const producao = process.argv.includes("--producao") || process.env.PEGA_PRODUCAO === "1";
+const docker = process.env.PEGA_DOCKER === "1";
 
 /** Segredo compartilhado entre painel, coletor e WhatsApp (dados/segredo-interno). */
 function segredoInterno() {
@@ -64,10 +65,23 @@ if (producao && !fs.existsSync(path.join(raiz, ".next", "BUILD_ID"))) {
 console.log(
   `[tudo] Subindo pega-oferta ${producao ? "(PRODUCAO)" : "(desenvolvimento)"}: Web + WhatsApp QR + Coletor 20s + Piloto Automatico...`
 );
-subir("web", "npm", ["run", producao ? "start" : "dev"], raiz);
+if (producao && docker) {
+  subir(
+    "web",
+    process.execPath,
+    ["node_modules/next/dist/bin/next", "start", "-H", process.env.PEGA_DOCKER_HOST || "0.0.0.0"],
+    raiz
+  );
+} else {
+  subir("web", "npm", ["run", producao ? "start" : "dev"], raiz);
+}
 
 if (fs.existsSync(path.join(waDir, "node_modules"))) {
-  subir("whatsapp", "npm", ["start"], waDir);
+  if (docker) {
+    subir("whatsapp", process.execPath, ["node_modules/tsx/dist/cli.mjs", "src/index.ts"], waDir);
+  } else {
+    subir("whatsapp", "npm", ["start"], waDir);
+  }
 } else {
   console.log("[tudo] servicos/whatsapp nao instalado. Rode: cd servicos/whatsapp && npm install");
 }
@@ -105,17 +119,31 @@ const timerColetor = setInterval(() => {
 
 // O Piloto Automatico agora roda dentro do proprio servidor (src/instrumentation.ts).
 
+let encerrando = false;
 function encerrar() {
+  if (encerrando) return;
+  encerrando = true;
   clearTimeout(inicioColetor);
   clearInterval(timerColetor);
-  for (const p of filhos) {
+  const aguardando = filhos.map((p) => new Promise((resolve) => {
+    if (p.exitCode !== null || p.signalCode !== null) return resolve();
+    p.once("exit", resolve);
     try {
-      p.kill();
+      p.kill("SIGTERM");
     } catch {
-      /* ja encerrado */
+      resolve();
     }
-  }
-  process.exit(0);
+  }));
+  const limite = setTimeout(() => {
+    for (const p of filhos) {
+      if (p.exitCode === null && p.signalCode === null) p.kill("SIGKILL");
+    }
+    process.exit(1);
+  }, 25_000);
+  Promise.all(aguardando).then(() => {
+    clearTimeout(limite);
+    process.exit(0);
+  });
 }
 
 process.on("SIGINT", encerrar);

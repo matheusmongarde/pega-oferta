@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { getDiretorioDados } from "./diretorio-dados";
 
 export interface Marca {
   id: string;
@@ -119,7 +120,7 @@ let dbInstance: DatabaseSync | null = null;
 export function getDb(): DatabaseSync {
   if (dbInstance) return dbInstance;
 
-  const dadosDir = path.join(process.cwd(), "dados");
+  const dadosDir = getDiretorioDados();
   if (!fs.existsSync(dadosDir)) {
     fs.mkdirSync(dadosDir, { recursive: true });
   }
