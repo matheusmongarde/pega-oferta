@@ -112,14 +112,21 @@ const documentacao = {
         responses: {
           "200": {
             description: "Oferta encontrada.",
-            content: { "application/json": { schema: { type: "object", properties: { oferta: { $ref: "#/components/schemas/Oferta" } }, required: ["oferta"] } },
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: { oferta: { $ref: "#/components/schemas/Oferta" } },
+                  required: ["oferta"],
+                },
+              },
+            },
           },
           "401": { description: "Token ausente ou invalido." },
           "404": { description: "Oferta nao encontrada." },
         },
       },
     },
-  },
   },
   components: {
     securitySchemes: {
