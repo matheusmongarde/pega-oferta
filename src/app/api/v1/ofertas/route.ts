@@ -105,7 +105,8 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  if (!autenticarApiV1(req).ok) {
+  const auth = autenticarApiV1(req);
+  if (!auth.ok) {
     return NextResponse.json({ erro: "Token de API invalido ou ausente. Envie Authorization: Bearer po_live_..." }, { status: 401 });
   }
   const db = getDbV4();
@@ -176,6 +177,10 @@ export async function POST(req: Request) {
   if (parseada.cupom) registrarCupomAutomatico(parseada.cupom, parseada.loja, parseada.titulo);
   registrarPrecoHistorico(parseada.hash_dedup, parseada.preco);
   const disparo = body.disparar ? await dispararOferta(id) : null;
+  if (auth.origem === "interno" && origemLabel.startsWith("WhatsApp · ")) {
+    const servidor = globalThis as typeof globalThis & { __enviarOfertaEspelhada?: () => void };
+    servidor.__enviarOfertaEspelhada?.();
+  }
   const oferta = db.prepare("SELECT * FROM ofertas WHERE id = ?").get(id) as Record<string, unknown> | undefined;
   return NextResponse.json({ oferta: oferta ? anexarCriativo(oferta, req) : null, disparo }, { status: 201 });
 }

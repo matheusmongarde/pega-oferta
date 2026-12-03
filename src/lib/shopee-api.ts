@@ -94,7 +94,7 @@ export async function gerarLinkCurtoShopee(
  * Passo final da troca de link: na Shopee, se tiver API configurada, troca pelo link
  * curto oficial. Se a API falhar, mantem o link com utm_source=an_<id>.
  */
-export async function finalizarLinkAfiliado<
+export async function finalizarLinkShopee<
   T extends { urlAfiliado: string; loja: LojaDetectada; convertido: boolean },
 >(conv: T, urlProduto: string): Promise<T> {
   if (conv.loja !== "shopee" || !credenciaisShopee()) return conv;

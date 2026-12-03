@@ -68,12 +68,95 @@ async function acao(corpo: Record<string, unknown>) {
   return res.json().catch(() => ({}));
 }
 
-export function EsteiraUnica(props: {
+type PropsEsteira = {
   grupos: Array<{ jid: string; nome: string; modo: string; por_ciclo: number; intervalo_envio_min: number }>;
   aoMudar: () => Promise<void>;
   aoAvisar: (texto: string, tipo?: "ok" | "alerta") => void;
-}) {
-  const { grupos, aoMudar, aoAvisar } = props;
+};
+
+type OrigemEsteira = "demais" | "espelho";
+
+function ConfiguracaoEspelho({ aoAvisar }: Pick<PropsEsteira, "aoAvisar">) {
+  const [intervalo, setIntervalo] = useState("");
+  const [salvando, setSalvando] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/telegram/espelho?config", { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) throw new Error();
+        const dados = await res.json();
+        setIntervalo(String(dados.intervalo));
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) aoAvisar("Não foi possível carregar o intervalo do Telegram.", "alerta");
+      });
+    return () => controller.abort();
+  }, [aoAvisar]);
+
+  async function salvar() {
+    setSalvando(true);
+    try {
+      const res = await fetch("/api/telegram/espelho", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ acao: "config", intervalo: Number(intervalo) }),
+      });
+      const dados = await res.json();
+      if (!res.ok) throw new Error(dados.erro);
+      setIntervalo(String(dados.intervalo));
+      aoAvisar("Intervalo do espelhamento salvo.");
+    } catch (erro) {
+      aoAvisar(erro instanceof Error && erro.message || "Não foi possível salvar o intervalo.", "alerta");
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  return (
+    <form className="space-y-3 rounded-xl border border-linha bg-superficie p-4"
+      onSubmit={(evento) => { evento.preventDefault(); void salvar(); }}>
+      <h2 className="text-sm font-semibold">Configurações do espelhamento</h2>
+      <p className="text-sm text-tinta-2">
+        A checagem de recuperação busca mensagens do Telegram que possam ter passado.
+        Ofertas espelhadas têm prioridade no envio automático, respeitando as regras de cada destino.
+      </p>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="grid gap-1 text-sm font-medium">
+          Checagem do Telegram (segundos)
+          <input type="number" min={5} max={60} step={1} required value={intervalo}
+            onChange={(evento) => setIntervalo(evento.target.value)}
+            className="h-10 w-24 rounded-lg border border-linha-forte bg-rebaixo px-3" />
+        </label>
+        <button type="submit" disabled={salvando || !intervalo}
+          className="h-10 rounded-lg bg-acao px-4 text-sm font-semibold text-acao-texto disabled:opacity-50">
+          {salvando ? "Salvando…" : "Salvar intervalo"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export function EsteiraUnica(props: PropsEsteira) {
+  const [origem, setOrigem] = useState<OrigemEsteira>("demais");
+  return (
+    <div className="space-y-4">
+      <div role="group" aria-label="Origem das ofertas" className="flex flex-wrap gap-2 border-b border-linha">
+        {([["demais", "Demais ofertas"], ["espelho", "Espelhamento"]] as const).map(([id, texto]) => (
+          <button key={id} type="button" aria-pressed={origem === id} onClick={() => setOrigem(id)}
+            className={"border-b-2 px-4 py-3 text-sm font-semibold " +
+              (origem === id ? "border-fogo text-tinta" : "border-transparent text-tinta-2 hover:text-tinta")}>
+            {texto}
+          </button>
+        ))}
+      </div>
+      {origem === "espelho" && <ConfiguracaoEspelho aoAvisar={props.aoAvisar} />}
+      <QuadroEsteira key={origem} {...props} origem={origem} />
+    </div>
+  );
+}
+
+function QuadroEsteira({ grupos, aoMudar, aoAvisar, origem }: PropsEsteira & { origem: OrigemEsteira }) {
   const [filtro, setFiltro] = useState<string>("todos");
   const [painel, setPainel] = useState<Painel | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -81,9 +164,9 @@ export function EsteiraUnica(props: {
 
   const carregar = useCallback(async () => {
     const q = filtro === "todos" ? "" : `&grupo=${encodeURIComponent(filtro)}`;
-    const res = await fetch(`/api/grupos?painel=1${q}`);
+    const res = await fetch(`/api/grupos?painel=1&origem=${origem}${q}`);
     if (res.ok) setPainel((await res.json()) as Painel);
-  }, [filtro]);
+  }, [filtro, origem]);
 
   useEffect(() => {
     setPainel(null);
@@ -129,7 +212,7 @@ export function EsteiraUnica(props: {
       titulo: "Chegaram",
       ajuda: "Ofertas que as suas fontes acharam. Embaixo de cada uma: para qual grupo ela foi.",
       cor: "var(--sec-ofertas-fg)",
-      vazio: "Nenhuma oferta ainda. As fontes buscam sozinhas; você também pode tocar em Buscar ofertas agora.",
+      vazio: origem === "espelho" ? "Nenhuma oferta espelhada ainda." : "Nenhuma oferta ainda. Você também pode tocar em Buscar ofertas agora.",
     },
     {
       id: "fila",
@@ -178,7 +261,7 @@ export function EsteiraUnica(props: {
                 ativo ? "border-tinta bg-tinta text-superficie" : "border-linha-forte text-tinta hover:bg-rebaixo"
               }`}
             >
-              {g.nome || "Grupo"}
+              {g.nome || "Grupo"}{g.jid.startsWith("telegram:") ? " · Telegram" : ""}
             </button>
           );
         })}

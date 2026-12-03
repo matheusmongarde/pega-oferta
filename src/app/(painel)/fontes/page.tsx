@@ -1,5 +1,7 @@
 "use client";
 
+import { TelegramEspelho } from "@/components/telegram-espelho";
+
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/ui/page-header";
@@ -137,6 +139,8 @@ export default function FontesPage() {
   const [waNumero, setWaNumero] = useState<string | null>(null);
   const [grupos, setGrupos] = useState<GrupoWa[]>([]);
   const [espelhados, setEspelhados] = useState<string[]>([]);
+  const [totalTelegramEspelhado, setTotalTelegramEspelhado] = useState(0);
+  const totalEspelhado = espelhados.length + totalTelegramEspelhado;
   const [buscaGrupo, setBuscaGrupo] = useState("");
   const [salvandoEspelho, setSalvandoEspelho] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -418,7 +422,7 @@ export default function FontesPage() {
       <PageHeader
         sobrelinha="PASSO 1 · CAPTAÇÃO AUTOMÁTICA"
         titulo="Fontes & Espelho."
-        subtitulo="Escolha como quer abastecer seus grupos: espelhando grupos no WhatsApp (Modo Rataria) ou puxando direto de sites e APIs oficiais (Modo Oficial)."
+        subtitulo="Escolha como quer abastecer seus grupos: espelhando grupos no WhatsApp ou no Telegram ou puxando direto de sites e APIs oficiais (Modo Oficial)."
         acoes={
           <a
             href="/ofertas"
@@ -511,12 +515,12 @@ export default function FontesPage() {
           >
             <IlustracaoRato />
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-display text-base font-extrabold text-tinta">
                   Modo Rataria
                 </span>
                 <span className="rounded-full bg-fogo/15 px-2 py-0.5 text-[10px] font-bold uppercase text-fogo">
-                  Espelho WhatsApp
+                  WhatsApp e Telegram
                 </span>
               </div>
               <p className="mt-1.5 text-xs leading-relaxed text-tinta-2">
@@ -525,8 +529,8 @@ export default function FontesPage() {
                 joga na sua Esteira em tempo real.
               </p>
               <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] font-semibold text-tinta">
-                <span>• {espelhados.length} grupo(s) espelhado(s)</span>
-                <span>• Detecta cupons &amp; &ldquo;esgotou&rdquo;</span>
+                <span>{totalEspelhado} {totalEspelhado === 1 ? "origem espelhada" : "origens espelhadas"}</span>
+                <span className="text-tinta-2">WhatsApp {espelhados.length} · Telegram {totalTelegramEspelhado}</span>
               </div>
             </div>
           </button>
@@ -637,6 +641,8 @@ export default function FontesPage() {
           </div>
         )}
       </section>
+
+      <TelegramEspelho aoMudarTotal={setTotalTelegramEspelhado} />
 
       {/* BIBLIOTECA DE FONTES (SEM .ENV — GRATUITAS BR + APIS OFICIAIS COM DOCS) */}
       <section className="space-y-4">

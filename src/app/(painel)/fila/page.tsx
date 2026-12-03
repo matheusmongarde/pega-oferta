@@ -248,7 +248,7 @@ export default function FilaPage() {
     if (id) await moverPara(id, col);
   }
 
-  function avisar(texto: string, tipo: "ok" | "alerta" = "ok") {
+  const avisar = useCallback((texto: string, tipo: "ok" | "alerta" = "ok") => {
     if (tipo === "alerta") {
       setAviso(null);
       setAlerta(texto);
@@ -256,7 +256,7 @@ export default function FilaPage() {
       setAlerta(null);
       setAviso(texto);
     }
-  }
+  }, []);
 
   async function rodarCicloAgora() {
     setRodandoCiclo(true);
@@ -430,7 +430,7 @@ export default function FilaPage() {
         onClick={() => setClassico(!classico)}
         className="text-sm font-semibold text-tinta-2 hover:text-tinta"
       >
-        {classico ? "← Voltar para a esteira dos grupos" : "Usa Telegram ou Webhook? Abrir a esteira clássica →"}
+        {classico ? "← Voltar para a esteira dos grupos" : "Abrir a esteira clássica de conexões →"}
       </button>
 
       {classico && (
@@ -742,7 +742,7 @@ export default function FilaPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-tinta-2">Intervalo (seg)</label>
+                <label className="mb-1 block text-xs font-semibold text-tinta-2">Intervalo por destino (seg)</label>
                 <input
                   type="number"
                   value={config.intervalo_segundos}
