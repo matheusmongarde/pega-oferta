@@ -16,7 +16,7 @@
 - **Links de afiliado do Mercado Livre.** Use o login e a etiqueta do Linkbuilder para gerar links curtos oficiais no espelhamento e na captação por sites.
 - **Fotos de produto.** O espelhamento busca a foto na página do produto. Quando disponível, a imagem é padronizada e anexada à oferta nos destinos compatíveis.
 
-Contribuição de **[Vittor (Ofertaço)](https://github.com/yovittor)**. Veja os detalhes técnicos e os arquivos alterados no [changelog](CHANGELOG.md).
+Contribuição de **[Vittor (Ofertaço)](https://github.com/yovittor)** ([X / Twitter](https://x.com/ofertacodagaler)). Veja os detalhes técnicos e os arquivos alterados no [changelog](CHANGELOG.md).
 
 ## 💰 Preço certo com "frete grátis" na mensagem (v1.2.4)
 
