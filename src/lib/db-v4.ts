@@ -12,6 +12,19 @@ function gravarCfg(chave: string, valor: string) {
 }
 import { getDbV3 } from "./db-v3";
 
+export function intervaloRecuperacaoTelegram() {
+  const segundos = Number(lerCfg("espelho_telegram_recuperacao_segundos", "20"));
+  return Number.isInteger(segundos) && segundos >= 5 && segundos <= 60 ? segundos : 20;
+}
+
+export function salvarIntervaloRecuperacaoTelegram(segundos: unknown) {
+  if (typeof segundos !== "number" || !Number.isInteger(segundos) || segundos < 5 || segundos > 60) {
+    return false;
+  }
+  gravarCfg("espelho_telegram_recuperacao_segundos", String(segundos));
+  return true;
+}
+
 export interface MonitorPreco {
   id: string;
   titulo: string;

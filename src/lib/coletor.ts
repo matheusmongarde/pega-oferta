@@ -19,7 +19,7 @@ import {
 import { extrairCupom, extrairPrecos, limparTituloOferta } from "./parser";
 import { extrairMetadadosUrl, registrarCupomAutomatico } from "./scraper-og";
 import { registrarPrecoHistorico } from "./db-v3";
-import { finalizarLinkAfiliado } from "./shopee-api";
+import { finalizarLinkAfiliado } from "./finalizar-link-afiliado";
 import { ehFonteDeTerceiro, fontesTerceirosLiberadas } from "./termos";
 
 export interface ResultadoColeta {

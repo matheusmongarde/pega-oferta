@@ -1,5 +1,7 @@
 "use client";
 
+import { DESTINO_X } from "@/lib/x-texto";
+
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Check, Plus, Search } from "lucide-react";
@@ -195,6 +197,8 @@ export function CentralGrupos(props: {
   nichos: Array<{ id: string; nome: string }>;
   gruposWa: GrupoWhatsapp[];
   waConectado: boolean;
+  telegramConectado: boolean;
+  xConectado: boolean;
   instanciaPadrao: string;
   /** Numeros de WhatsApp conectados (1, 2, 3, 4...). */
   numeros?: NumeroWhatsapp[];
@@ -203,10 +207,31 @@ export function CentralGrupos(props: {
   aoAvisar: (texto: string, tipo?: "ok" | "alerta") => void;
   aoVerTodas: () => void;
 }) {
-  const { grupos, nichos, gruposWa, waConectado, aoMudar, aoAvisar } = props;
+  const { grupos, nichos, gruposWa, waConectado, telegramConectado, xConectado, aoMudar, aoAvisar } = props;
   const [selecionado, setSelecionado] = useState<string | null>(null);
   const [abertoNoCelular, setAbertoNoCelular] = useState(false);
   const [adicionando, setAdicionando] = useState(false);
+  const [destinosTelegram, setDestinosTelegram] = useState<GrupoWhatsapp[]>([]);
+  const [carregandoTelegram, setCarregandoTelegram] = useState(false);
+  const [erroTelegram, setErroTelegram] = useState("");
+  const [salvandoGrupo, setSalvandoGrupo] = useState(false);
+
+  async function carregarDestinosTelegram() {
+    setCarregandoTelegram(true);
+    setErroTelegram("");
+    try {
+      const res = await fetch("/api/telegram/espelho?destinos=1");
+      const dados = await res.json() as { grupos?: Array<{ id: string; nome: string; participantes?: number; admin: boolean }>; erro?: string };
+      if (!res.ok) throw new Error(dados.erro || "Não foi possível consultar o Telegram.");
+      setDestinosTelegram((dados.grupos || []).map((g) => ({
+        jid: `telegram:${g.id}`, nome: g.nome, participantes: g.participantes ?? 0, souAdmin: g.admin,
+      })));
+    } catch (erro) {
+      setErroTelegram(erro instanceof Error ? erro.message : "Não foi possível consultar o Telegram.");
+    } finally {
+      setCarregandoTelegram(false);
+    }
+  }
   const [busca, setBusca] = useState("");
 
   const infoWa = useMemo(() => new Map(gruposWa.map((g) => [g.jid, g])), [gruposWa]);
@@ -224,19 +249,34 @@ export function CentralGrupos(props: {
 
   const atual = grupos.find((g) => g.jid === selecionado) || null;
   const jaTem = new Set(grupos.map((g) => g.jid));
-  const paraAdicionar = gruposWa
+  const paraAdicionar = [
+    ...gruposWa,
+    ...(telegramConectado ? destinosTelegram : []),
+    ...(xConectado ? [{ jid: DESTINO_X, nome: "Perfil do X", participantes: 0, souAdmin: false }] : []),
+  ]
     .filter((g) => !jaTem.has(g.jid))
     .filter((g) => g.nome.toLowerCase().includes(busca.trim().toLowerCase()))
     // mesmo grupo em 2 numeros aparece 1 vez so
     .filter((g, i, todos) => todos.findIndex((x) => x.jid === g.jid) === i);
 
   async function adicionar(g: GrupoWhatsapp) {
-    await api("POST", { jid: g.jid, nome: g.nome, instancia: g.instancia || props.instanciaPadrao });
-    setAdicionando(false);
-    setBusca("");
-    await aoMudar();
-    setSelecionado(g.jid);
-    setAbertoNoCelular(true);
+    setSalvandoGrupo(true);
+    setErroTelegram("");
+    try {
+      const r = await api("POST", { jid: g.jid, nome: g.nome, instancia: g.jid === DESTINO_X || g.jid.startsWith("telegram:") ? "" : g.instancia || props.instanciaPadrao });
+      if (!r.ok) throw new Error(r.erro || "Não foi possível adicionar o grupo.");
+      setAdicionando(false);
+      setBusca("");
+      await aoMudar();
+      setSelecionado(g.jid);
+      setAbertoNoCelular(true);
+    } catch (erro) {
+      const mensagem = erro instanceof Error ? erro.message : "Não foi possível adicionar o grupo.";
+      if (g.jid === DESTINO_X || g.jid.startsWith("telegram:")) setErroTelegram(mensagem);
+      else aoAvisar(mensagem, "alerta");
+    } finally {
+      setSalvandoGrupo(false);
+    }
   }
 
   return (
@@ -247,10 +287,10 @@ export function CentralGrupos(props: {
       >
         <div className="flex items-center justify-between gap-2 border-b border-linha px-4 py-3">
           <h2 className="text-base font-bold text-tinta">Seus grupos</h2>
-          {waConectado ? (
+          {(waConectado || telegramConectado || xConectado) ? (
             <button
               type="button"
-              onClick={() => setAdicionando(true)}
+              onClick={() => { setAdicionando(true); if (telegramConectado) void carregarDestinosTelegram(); }}
               className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--wa-verde)] px-3.5 text-sm font-bold text-[var(--wa-verde-texto)] hover:brightness-95"
             >
               <Plus className="h-4 w-4" />
@@ -260,24 +300,25 @@ export function CentralGrupos(props: {
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
-          {!waConectado && (
+          {!waConectado && !telegramConectado && !xConectado && (
             <div className="m-4 rounded-[12px] border border-linha bg-fundo p-4">
-              <p className="text-sm font-bold text-tinta">Conecte seu WhatsApp</p>
+              <p className="text-sm font-bold text-tinta">Conecte WhatsApp, Telegram ou X</p>
               <p className="mt-1 text-sm text-tinta-2">Depois disso seus grupos aparecem aqui.</p>
               <Link
                 href="/conexoes"
                 className="mt-3 inline-flex h-10 items-center rounded-full bg-[var(--wa-verde)] px-4 text-sm font-bold text-[var(--wa-verde-texto)]"
               >
-                Conectar agora
+                Conectar WhatsApp
               </Link>
+              <Link href="/fontes" className="ml-3 text-sm font-semibold underline">Conectar Telegram</Link>
             </div>
           )}
 
-          {waConectado && grupos.length === 0 && (
+          {(waConectado || telegramConectado || xConectado) && grupos.length === 0 && (
             <div className="m-4 rounded-[12px] border border-linha bg-fundo p-4">
               <p className="text-sm font-bold text-tinta">Nenhum grupo ainda</p>
               <p className="mt-1 text-sm text-tinta-2">
-                Toque em <strong>Adicionar</strong> e escolha o grupo do WhatsApp que vai receber as ofertas.
+                Toque em <strong>Adicionar</strong> e escolha um grupo ou canal que vai receber as ofertas.
               </p>
             </div>
           )}
@@ -307,7 +348,7 @@ export function CentralGrupos(props: {
                       <span className="mt-0.5 flex items-center justify-between gap-2">
                         <span className={`truncate text-sm ${ligado ? "text-[var(--wa-ok)]" : "text-tinta-3"}`}>
                           {ligado ? "Envio automático ligado" : "Envio automático desligado"}
-                          {variosNumeros ? ` · ${numeroPorId(g.instancia)?.numero?.slice(-4) ? `final ${numeroPorId(g.instancia)!.numero!.slice(-4)}` : numeroPorId(g.instancia)?.nome || ""}` : ""}
+                          {g.jid === DESTINO_X ? " · X" : g.jid.startsWith("telegram:") ? " · Telegram" : variosNumeros ? ` · ${numeroPorId(g.instancia)?.numero?.slice(-4) ? `final ${numeroPorId(g.instancia)!.numero!.slice(-4)}` : numeroPorId(g.instancia)?.nome || ""}` : ""}
                         </span>
                         {g.na_fila > 0 && (
                           <span
@@ -348,6 +389,8 @@ export function CentralGrupos(props: {
             numero={numeroPorId(atual.instancia) || numeros[0] || null}
             numerosDoGrupo={numeros.filter((n) => gruposWa.some((w) => w.jid === atual.jid && w.instancia === n.id))}
             waConectado={waConectado}
+            telegramConectado={telegramConectado}
+            xConectado={xConectado}
             modoTeste={props.modoTeste}
             aoVoltar={() => setAbertoNoCelular(false)}
             aoMudar={aoMudar}
@@ -367,7 +410,7 @@ export function CentralGrupos(props: {
         aberta={adicionando}
         onFechar={() => setAdicionando(false)}
         titulo="Adicionar grupo"
-        subtitulo="Escolha o grupo do WhatsApp que vai receber as ofertas."
+        subtitulo="Escolha um grupo do WhatsApp ou um grupo ou canal do Telegram, ou o perfil do X para publicar ofertas."
       >
         <div className="pb-4">
           <div className="relative">
@@ -379,25 +422,33 @@ export function CentralGrupos(props: {
               className="campo !h-11 !pl-9 text-[15px]"
             />
           </div>
+          {carregandoTelegram && <p className="mt-3 text-xs text-tinta-3" role="status">Carregando destinos do Telegram…</p>}
+          {erroTelegram && (
+            <div className="mt-3 text-sm text-fogo" role="status">
+              {erroTelegram} <button type="button" className="underline" onClick={() => void carregarDestinosTelegram()}>Atualizar lista</button>
+            </div>
+          )}
+          {telegramConectado && <p className="mt-3 text-xs text-tinta-3">O Telegram lista os grupos e canais onde sua conta pode publicar e que estão fora do espelhamento.</p>}
           <ul className="mt-2">
             {paraAdicionar.length === 0 ? (
               <li className="py-8 text-center text-sm text-tinta-3">
-                {busca ? "Nenhum grupo com esse nome." : "Todos os seus grupos já estão aqui."}
+                {carregandoTelegram ? "" : busca ? "Nenhum grupo com esse nome." : "Nenhum destino disponível para adicionar."}
               </li>
             ) : (
               paraAdicionar.map((g) => (
                 <li key={g.jid}>
                   <button
                     type="button"
-                    onClick={() => adicionar(g)}
+                    disabled={salvandoGrupo}
+                    onClick={() => void adicionar(g)}
                     className="flex w-full items-center gap-3 py-2.5 text-left hover:bg-fundo"
                   >
                     <Avatar nome={g.nome} />
                     <span className="min-w-0 flex-1 border-b border-linha pb-2.5">
                       <span className="block truncate text-[15px] font-semibold text-tinta">{g.nome}</span>
                       <span className="num text-sm text-tinta-3">
-                        {g.participantes} membros{g.souAdmin ? " · você é admin" : ""}
-                        {variosNumeros ? ` · no ${rotuloNumero(numeroPorId(g.instancia))}` : ""}
+                        {g.jid === DESTINO_X ? "X" : g.jid.startsWith("telegram:") ? "Telegram" : "WhatsApp"}{g.participantes ? ` · ${g.participantes} membros` : ""}{g.souAdmin ? " · você é admin" : ""}
+                        {g.jid !== DESTINO_X && !g.jid.startsWith("telegram:") && variosNumeros ? ` · no ${rotuloNumero(numeroPorId(g.instancia))}` : ""}
                       </span>
                     </span>
                   </button>
@@ -422,12 +473,16 @@ function ConversaDoGrupo(props: {
   numero: NumeroWhatsapp | null;
   numerosDoGrupo: NumeroWhatsapp[];
   waConectado: boolean;
+  telegramConectado: boolean;
+  xConectado: boolean;
   modoTeste: boolean;
   aoVoltar: () => void;
   aoMudar: () => Promise<void>;
   aoAvisar: (texto: string, tipo?: "ok" | "alerta") => void;
 }) {
   const { grupo: g, nome, aoMudar, aoAvisar } = props;
+  const telegram = g.jid.startsWith("telegram:");
+  const x = g.jid === DESTINO_X;
   const [esteira, setEsteira] = useState<Esteira | null>(null);
   const [marcadas, setMarcadas] = useState<string[]>([]);
   const [enviando, setEnviando] = useState(false);
@@ -460,8 +515,8 @@ function ConversaDoGrupo(props: {
 
   async function trocarAutomatico() {
     const ligar = g.modo !== "auto";
-    if (ligar && !props.waConectado && !props.modoTeste) {
-      aoAvisar("Conecte o WhatsApp primeiro (menu Conexões). Depois é só ligar.", "alerta");
+    if (ligar && !(x ? props.xConectado : telegram ? props.telegramConectado : props.waConectado) && !props.modoTeste) {
+      aoAvisar(x ? "Confirme a sessão do X em Conexões." : telegram ? "Conecte o Telegram em Fontes & Espelho." : "Conecte o WhatsApp no menu Conexões.", "alerta");
       return;
     }
     await api("PATCH", { jid: g.jid, modo: ligar ? "auto" : "manual" });
@@ -476,20 +531,22 @@ function ConversaDoGrupo(props: {
   async function enviar(ids: string[]) {
     if (!ids.length) return;
     setEnviando(true);
-    let ok = 0;
-    let ultimoErro = "";
-    for (const id of ids) {
-      const r = (await api("POST", { acao: "enviar", jid: g.jid, oferta_id: id })) as { enviadas?: number; detalhe?: string };
-      if (r.enviadas) ok++;
-      else {
-        ultimoErro = r.detalhe || "Não deu para enviar.";
-        break;
+    try {
+      const r = (await api("POST", {
+        acao: "enviar", jid: g.jid, ...(ids.length === 1 ? { oferta_id: ids[0] } : { ofertas: ids }),
+      })) as { enviadas?: number; detalhe?: string };
+      const total = r.enviadas || 0;
+      if (total === ids.length) {
+        aoAvisar(`${total === 1 ? "Oferta enviada" : `${total} ofertas enviadas`} para ${nome}.`);
+      } else {
+        aoAvisar(`${total ? `${total} de ${ids.length} ofertas enviadas. ` : ""}${r.detalhe || "Não deu para enviar."}`, "alerta");
       }
+    } catch {
+      aoAvisar("Não foi possível confirmar o lote. Confira a fila do destino.", "alerta");
+    } finally {
+      setEnviando(false);
+      setMarcadas([]);
     }
-    setEnviando(false);
-    setMarcadas([]);
-    if (ok) aoAvisar(`${ok === 1 ? "Oferta enviada" : `${ok} ofertas enviadas`} para ${nome}.`);
-    if (ultimoErro) aoAvisar(ultimoErro, "alerta");
     await Promise.all([carregar(), aoMudar()]);
     fimRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
   }
@@ -526,7 +583,7 @@ function ConversaDoGrupo(props: {
         <div className="min-w-0 flex-1">
           <p className="truncate text-[15px] font-bold text-tinta">{nome}</p>
           <p className="line-clamp-2 text-sm text-tinta-2">{resumoDoGrupo(g, props.nomeNicho)}</p>
-          <p className="truncate text-xs text-tinta-3">Envia pelo {rotuloNumero(props.numero)}</p>
+          <p className="truncate text-xs text-tinta-3">Envia pelo {x ? "X" : telegram ? "Telegram" : rotuloNumero(props.numero)}</p>
         </div>
         <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
           <div className="flex items-center gap-1">
@@ -998,16 +1055,20 @@ export function CrmGrupos() {
   const [nichos, setNichos] = useState<Array<{ id: string; nome: string }>>([]);
   const [gruposWa, setGruposWa] = useState<GrupoWhatsapp[]>([]);
   const [waConectado, setWaConectado] = useState(false);
+  const [telegramConectado, setTelegramConectado] = useState(false);
+  const [xConectado, setXConectado] = useState(false);
   const [instancia, setInstancia] = useState("principal");
   const [numeros, setNumeros] = useState<NumeroWhatsapp[]>([]);
   const [modoTeste, setModoTeste] = useState(false);
   const [aviso, setAviso] = useState<{ texto: string; tipo: "ok" | "alerta" } | null>(null);
 
   const carregar = useCallback(async () => {
-    const [rg, rw, rf] = await Promise.all([
+    const [rg, rw, rf, rt, rx] = await Promise.all([
       fetch("/api/grupos"),
       fetch("/api/whatsapp/baileys").catch(() => null),
       fetch("/api/fila").catch(() => null),
+      fetch("/api/telegram/espelho").catch(() => null),
+      fetch("/api/x").catch(() => null),
     ]);
     const g = (await rg.json()) as { grupos: GrupoCadastrado[]; nichos: Array<{ id: string; nome: string }> };
     setGrupos(g.grupos || []);
@@ -1024,6 +1085,8 @@ export function CrmGrupos() {
       setNumeros(conectadas.map((i) => ({ id: i.id, nome: i.nome, numero: i.numero })));
       setGruposWa(w.grupos || []);
     }
+    if (rx?.ok) setXConectado(Boolean((await rx.json()).conectado));
+    if (rt?.ok) setTelegramConectado(Boolean((await rt.json()).conectado));
     if (rf && rf.ok) {
       const f = (await rf.json()) as { config?: { modo_teste?: boolean } };
       setModoTeste(Boolean(f.config?.modo_teste));
@@ -1059,6 +1122,8 @@ export function CrmGrupos() {
         nichos={nichos}
         gruposWa={gruposWa}
         waConectado={waConectado}
+        telegramConectado={telegramConectado}
+        xConectado={xConectado}
         instanciaPadrao={instancia}
         numeros={numeros}
         modoTeste={modoTeste}

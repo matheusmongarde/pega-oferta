@@ -8,6 +8,16 @@
 <p align="center">Grupo de ofertas no piloto automático: garimpa, troca o link pela sua tag e dispara no WhatsApp.</p>
 
 
+## Melhorias no espelhamento e na publicação de ofertas
+
+- **Espelhamento no Telegram.** Monitore os grupos e canais selecionados. Mensagens novas acionam a coleta, e a checagem de recuperação pode ser configurada entre 5 e 60 segundos.
+- **Aba Espelhamento na Esteira & Fila.** Veja o que chegou, o que está na fila e o histórico de envio. Ofertas espelhadas têm prioridade no envio automático e seguem os filtros, o ritmo e os limites de cada destino.
+- **Envio para WhatsApp, Telegram e X.** Configure cada destino em **Meus Grupos**, com fila, intervalo e envio manual ou automático por destino. A reconexão do WhatsApp também foi ajustada.
+- **Links de afiliado do Mercado Livre.** Use o login e a etiqueta do Linkbuilder para gerar links curtos oficiais no espelhamento e na captação por sites.
+- **Fotos de produto.** O espelhamento busca a foto na página do produto. Quando disponível, a imagem é padronizada e anexada à oferta nos destinos compatíveis.
+
+Contribuição de **[Vittor (Ofertaço)](https://github.com/yovittor)** ([X / Twitter](https://x.com/ofertacodagaler)). Veja os detalhes técnicos e os arquivos alterados no [changelog](CHANGELOG.md).
+
 ## 💰 Preço certo com "frete grátis" na mensagem (v1.2.4)
 
 - ✅ **"Frete grátis por R$ 99,90" e "Frete grátis! Apenas R$ 49,90" agora saem com o preço.** Antes, o primeiro valor depois da palavra "frete" era descartado como se fosse o frete, e a oferta ficava sem preço.

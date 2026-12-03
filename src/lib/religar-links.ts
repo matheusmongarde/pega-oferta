@@ -3,7 +3,7 @@ import { credenciaisShopee } from "./shopee-api";
 import type { Marca } from "./db";
 import { getDbGrupos, MOTIVO_SEM_TAG, triarTodos } from "./grupos";
 import { urlDaLojaNaMensagem } from "./parser";
-import { finalizarLinkAfiliado } from "./shopee-api";
+import { finalizarLinkAfiliado } from "./finalizar-link-afiliado";
 
 const MOTIVO_SEM_LINK = "Sem link oficial de loja";
 const jaTentadas = new Set<string>();

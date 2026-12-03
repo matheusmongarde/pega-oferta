@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { EnderecoBloqueado, fetchSeguro } from "./rede-segura";
 import type { Marca } from "./db";
+import { linkCurtoMercadoLivreGerado } from "./mercado-livre";
 
 export type LojaDetectada =
   | "amazon"
@@ -98,6 +99,7 @@ export function linkDeLojaOficial(url: string | null | undefined): boolean {
   const host = hostDoLink(u);
   if (!host) return false;
   if (/^s\.shopee\.com\.br$/.test(host)) return true;
+  if (/^https:\/\/(?:meli\.la|(?:www\.)?mercadolivre\.com(?:\.br)?\/sec)\/[a-z0-9_-]+\/?(?:[?#].*)?$/i.test(u)) return true;
   if (/^s\.click\.aliexpress\.com$/.test(host)) return /\/deep_link\.htm/i.test(u);
   if (!hostDeLoja(host)) return false;
   if (/mercadoli[vb]re\.com(\.[a-z]{2})?\/(sec|social)\//i.test(u)) return false;
@@ -375,11 +377,9 @@ export function lerTagMercadoLivre(valor?: string | null): {
 export function erroTagMercadoLivre(valor?: string | null): string | null {
   const bruto = (valor || "").trim();
   if (!bruto || !tagValida(bruto)) return null;
-  if (lerTagMercadoLivre(bruto).completa) return null;
-  if (/\/social\//i.test(bruto) && !/matt_(word|tool)=/i.test(bruto)) {
-    return "Esse é o link da sua vitrine do Mercado Livre, não a sua tag. No Gerador de Links do ML, gere o link de um produto, abra e cole aqui a URL longa (com matt_word= e matt_tool=), ou digite usuario:ID.";
-  }
-  return "Tag do Mercado Livre incompleta ou inválida. Precisa do usuário (matt_word) e do ID numérico (matt_tool): cole a URL longa do Gerador de Links ou digite usuario:ID.";
+  const tag = lerTagMercadoLivre(bruto);
+  if (tag.completa || tag.word === bruto) return null;
+  return "Informe a etiqueta que aparece em Etiqueta em uso no Gerador de Links do Mercado Livre.";
 }
 
 /** Formato salvo no banco: "usuario:id". */
@@ -395,7 +395,7 @@ export function converterLinkAfiliado(
     Marca,
     "amazon_tag" | "shopee_id" | "mercadolivre_tag" | "aliexpress_id" | "awin_id"
   >
-): { urlAfiliado: string; loja: LojaDetectada; convertido: boolean } {
+): { urlAfiliado: string; loja: LojaDetectada; convertido: boolean; etiquetaMercadoLivre?: string } {
   const loja = detectarLoja(urlExpandida);
 
   try {
@@ -462,9 +462,11 @@ export function converterLinkAfiliado(
 
     if (loja === "mercadolivre" && ml) {
       const t = lerTagMercadoLivre(ml);
-      if (t.word) u.searchParams.set("matt_word", t.word);
-      if (t.tool) u.searchParams.set("matt_tool", t.tool);
-      return { urlAfiliado: u.toString(), loja, convertido: t.completa };
+      if (t.completa) {
+        u.searchParams.set("matt_word", t.word);
+        u.searchParams.set("matt_tool", t.tool);
+      }
+      return { urlAfiliado: u.toString(), loja, convertido: t.completa, etiquetaMercadoLivre: t.word };
     }
 
     if (loja === "shopee" && shp) {
@@ -545,6 +547,7 @@ export function linkComTagDoUsuario(
   }
   if (loja === "mercadolivre") {
     const t = lerTagMercadoLivre(marca.mercadolivre_tag);
+    if (u.hostname === "meli.la" || u.pathname.startsWith("/sec/")) return linkCurtoMercadoLivreGerado(url, t.word);
     return t.completa && u.searchParams.get("matt_word") === t.word && u.searchParams.get("matt_tool") === t.tool;
   }
   if (loja === "shopee") {
