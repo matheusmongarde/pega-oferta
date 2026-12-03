@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { ConexaoX } from "@/components/conexao-x";
 import { PageHeader } from "@/components/ui/page-header";
 import { Gaveta } from "@/components/ui/gaveta";
 import {
@@ -299,6 +300,8 @@ export default function ConexoesPage() {
           <span>{aviso}</span>
         </div>
       )}
+
+      <ConexaoX />
 
       {/* MULTI-WHATSAPP BAILEYS (QR CODE) */}
       <section className="space-y-3">

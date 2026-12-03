@@ -6,7 +6,7 @@ import { dispararOferta } from "./disparador";
 import { triarTodos } from "./grupos";
 import { extrairMetadadosUrl } from "./scraper-og";
 import { converterLinkAfiliado, detectarLoja, extrairHashDedup } from "./afiliado";
-import { finalizarLinkAfiliado } from "./shopee-api";
+import { finalizarLinkAfiliado } from "./finalizar-link-afiliado";
 
 export interface ResultadoMonitor {
   monitor_id: string;

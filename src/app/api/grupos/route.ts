@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { confirmarDestinoTelegram } from "@/lib/telegram-espelho";
+import { DESTINO_X } from "@/lib/x-texto";
+import { statusX } from "@/lib/x-publicacao";
 import { NICHOS } from "@/lib/nichos";
 import {
   adicionarGrupo,
@@ -19,7 +22,11 @@ export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
   const jid = params.get("esteira");
   if (jid) return NextResponse.json(esteiraDoGrupo(jid));
-  if (params.get("painel")) return NextResponse.json(esteiraUnica(params.get("grupo") || null));
+  if (params.get("painel")) {
+    const origem = params.get("origem");
+    return NextResponse.json(esteiraUnica(params.get("grupo"), undefined,
+      origem === "espelho" || origem === "demais" ? origem : undefined));
+  }
   const resumo = new Map(resumoDosGrupos().map((r) => [r.jid, r]));
   return NextResponse.json({
     grupos: listarGrupos().map((g) => ({
@@ -39,6 +46,7 @@ export async function POST(req: Request) {
     nome?: string;
     instancia?: string;
     oferta_id?: string;
+    ofertas?: string[];
     quantidade?: number;
   };
   const jid = String(body.jid || "").trim();
@@ -47,6 +55,7 @@ export async function POST(req: Request) {
   if (body.acao === "enviar") {
     const r = await enviarDoGrupo(jid, {
       ofertaId: body.oferta_id || undefined,
+      ofertas: Array.isArray(body.ofertas) ? body.ofertas.filter((id) => typeof id === "string").slice(0, 200) : undefined,
       quantidade: body.quantidade !== undefined ? Number(body.quantidade) : undefined,
     });
     return NextResponse.json({ ok: r.enviadas > 0, ...r });
@@ -56,6 +65,25 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true });
   }
 
+  if (jid === DESTINO_X) {
+    if (!statusX().conectado) return NextResponse.json({ ok: false, erro: "Confirme a sessão do X em Conexões." }, { status: 400 });
+    return NextResponse.json({ ok: true, grupo: adicionarGrupo(jid, "Perfil do X", "") });
+  }
+  if (jid.startsWith("telegram:")) {
+    const id = jid.slice("telegram:".length);
+    let destino: Awaited<ReturnType<typeof confirmarDestinoTelegram>>;
+    try {
+      destino = await confirmarDestinoTelegram(id);
+    } catch (erro) {
+      const ocupado = erro instanceof Error && erro.message.startsWith("Telegram ocupado");
+      return NextResponse.json({
+        ok: false,
+        erro: ocupado ? "O Telegram está sendo usado pela coleta. Aguarde e tente novamente." : "Não foi possível consultar o Telegram. Atualize a lista de destinos.",
+      }, { status: ocupado ? 503 : 502 });
+    }
+    if (!destino) return NextResponse.json({ ok: false, erro: "Esse grupo ou canal precisa permitir envios e estar fora do espelhamento. Atualize a lista de destinos." }, { status: 400 });
+    return NextResponse.json({ ok: true, grupo: adicionarGrupo(jid, destino.nome, "") });
+  }
   const grupo = adicionarGrupo(jid, String(body.nome || ""), String(body.instancia || ""));
   return NextResponse.json({ ok: true, grupo });
 }

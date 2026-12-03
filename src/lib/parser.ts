@@ -9,7 +9,7 @@ import {
 } from "./afiliado";
 import type { Marca } from "./db";
 import { extrairMetadadosUrl } from "./scraper-og";
-import { finalizarLinkAfiliado } from "./shopee-api";
+import { finalizarLinkAfiliado } from "./finalizar-link-afiliado";
 
 export interface OfertaParseada {
   titulo: string;

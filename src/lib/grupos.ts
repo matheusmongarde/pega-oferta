@@ -1,7 +1,8 @@
+import { setTimeout as aguardar } from "node:timers/promises";
 import { gerarId, getConfigOperacao, expirarOfertasAntigas } from "./db";
 import { getDbV4, salvarConfigAutomacao } from "./db-v4";
 import { FONTES_GERAIS, NICHOS, NICHOS_POR_ID, classificarNichos, lerListaNichos } from "./nichos";
-import { dispararOfertaEmGrupos, inicioDoDiaISO } from "./disparador";
+import { dispararOfertaEmGrupos, inicioDoDiaISO, segundosParaProximoEnvio } from "./disparador";
 import { detectarLoja, ehLojaOficial, linkDeLojaOficial, type LojaOficial } from "./afiliado";
 import { formatarMensagemOferta } from "./parser";
 
@@ -539,7 +540,8 @@ const RE_ESPERA_INTERVALO = /^Intervalo de \d+s entre envios/;
 
 async function enviarUma(
   g: GrupoAuto,
-  ofertaId: string
+  ofertaId: string,
+  tentativaManual = false
 ): Promise<{ ok: boolean; parar: boolean; detalhe: string; esperando?: boolean }> {
   const db = getDbGrupos();
   const agora = new Date().toISOString();
@@ -555,7 +557,7 @@ async function enviarUma(
 
   // Mesmo caminho no modo teste e no de verdade: confere link e tag, aplica as travas e,
   // no modo teste, so registra como simulado.
-  const r = await dispararOfertaEmGrupos(ofertaId, [g.jid], { instancia: g.instancia || undefined });
+  const r = await dispararOfertaEmGrupos(ofertaId, [g.jid], { instancia: g.instancia || undefined, tentativaManual });
   if (!r) {
     marcar("descartada", "Oferta apagada");
     return { ok: false, parar: false, detalhe: "Oferta nao encontrada." };
@@ -579,47 +581,68 @@ async function enviarUma(
   return { ok: false, parar: true, detalhe, esperando: RE_ESPERA_INTERVALO.test(detalhe) };
 }
 
+const OFERTA_ESPELHADA = "(COALESCE(o.origem_label, '') LIKE 'Telegram · %' OR COALESCE(o.origem_label, '') LIKE 'WhatsApp · %')";
+
+const lotesEmAndamento = new Set<string>();
+
 /** Manda agora: uma oferta especifica ou as proximas N da fila do grupo. */
 export async function enviarDoGrupo(
   jid: string,
-  opcoes: { ofertaId?: string; quantidade?: number } = {}
+  opcoes: { ofertaId?: string; quantidade?: number; ofertas?: string[]; automatico?: boolean } = {}
 ): Promise<{ enviadas: number; detalhe: string }> {
   const db = getDbGrupos();
   const g = grupoPorJid(jid);
   if (!g) return { enviadas: 0, detalhe: "Grupo nao encontrado." };
-  triarGrupo(jid);
-  // Oferta mais velha que o "expirar ofertas" nao sai da fila sozinha (o preco provavelmente ja mudou).
-  // Vale tambem pra oferta que ja foi pra outro grupo (status "enviada"), que a expiracao geral nao pega.
-  const horas = Number(getConfigOperacao().expirar_ofertas_horas) || 0;
-  const desde = horas > 0 ? new Date(Date.now() - horas * 3600_000).toISOString() : "";
-  const ids = opcoes.ofertaId
-    ? [opcoes.ofertaId]
-    : (
-        db
-          .prepare(
-            `SELECT x.oferta_id FROM grupo_esteira x JOIN ofertas o ON o.id = x.oferta_id
-             WHERE x.jid = ? AND x.status = 'fila' AND o.status != 'descartada' AND o.criado_em >= ?
-             ORDER BY o.criado_em DESC LIMIT ?`
-          )
-          .all(jid, desde, Math.max(1, opcoes.quantidade ?? g.por_ciclo)) as Array<{ oferta_id: string }>
-      ).map((r) => r.oferta_id);
-  let enviadas = 0;
-  let esperando = false;
-  let detalhe = ids.length ? "" : "A fila desse grupo está vazia.";
-  for (const id of ids) {
-    const r = await enviarUma(g, id);
-    if (r.ok) enviadas++;
-    detalhe = r.detalhe;
-    if (r.parar) {
-      esperando = Boolean(r.esperando);
-      break;
+  if (lotesEmAndamento.has(jid)) return { enviadas: 0, detalhe: "Já existe um envio em andamento neste destino." };
+  lotesEmAndamento.add(jid);
+  try {
+    triarGrupo(jid);
+    // Oferta mais velha que o "expirar ofertas" nao sai da fila sozinha (o preco provavelmente ja mudou).
+    // Vale tambem pra oferta que ja foi pra outro grupo (status "enviada"), que a expiracao geral nao pega.
+    const horas = Number(getConfigOperacao().expirar_ofertas_horas) || 0;
+    const desde = horas > 0 ? new Date(Date.now() - horas * 3600_000).toISOString() : "";
+    const ids = opcoes.ofertaId
+      ? [opcoes.ofertaId]
+      : opcoes.ofertas ? [...new Set(opcoes.ofertas)] : (
+          db
+            .prepare(
+              `SELECT x.oferta_id FROM grupo_esteira x JOIN ofertas o ON o.id = x.oferta_id
+               WHERE x.jid = ? AND x.status = 'fila' AND o.status != 'descartada' AND o.criado_em >= ?
+               ORDER BY ${opcoes.automatico ? OFERTA_ESPELHADA + " DESC, " : ""}o.criado_em DESC LIMIT ?`
+            )
+            .all(jid, desde, Math.max(1, opcoes.quantidade ?? g.por_ciclo)) as Array<{ oferta_id: string }>
+        ).map((r) => r.oferta_id);
+    let enviadas = 0;
+    let esperando = false;
+    let detalhe = ids.length ? "" : "A fila desse grupo está vazia.";
+    const loteManual = Boolean(opcoes.ofertas && ids.length > 1);
+    const itemNaFila = db.prepare(`SELECT 1 FROM grupo_esteira x JOIN ofertas o ON o.id = x.oferta_id
+      WHERE x.jid = ? AND x.oferta_id = ? AND x.status = 'fila' AND o.status != 'descartada' AND o.criado_em >= ?`);
+    for (const id of ids) {
+      if (loteManual) {
+        const falta = segundosParaProximoEnvio(getConfigOperacao().intervalo_segundos, jid);
+        if (falta > 0) await aguardar(falta * 1000);
+      }
+      if (!itemNaFila.get(jid, id, desde)) {
+        detalhe = "A oferta já saiu da fila deste destino.";
+        continue;
+      }
+      const r = await enviarUma(g, id, Boolean(opcoes.ofertaId));
+      if (r.ok) enviadas++;
+      detalhe = r.detalhe;
+      if (r.parar) {
+        esperando = Boolean(r.esperando);
+        break;
+      }
     }
+    // Barrado so pelo intervalo e nada saiu: nao conta como rodada, tenta de novo assim que liberar.
+    if (ids.length > 0 && (enviadas > 0 || !esperando)) {
+      db.prepare("UPDATE grupos_auto SET ultimo_envio = ? WHERE jid = ?").run(new Date().toISOString(), jid);
+    }
+    return { enviadas, detalhe };
+  } finally {
+    lotesEmAndamento.delete(jid);
   }
-  // Barrado so pelo intervalo e nada saiu: nao conta como rodada, tenta de novo assim que liberar.
-  if (enviadas > 0 || !esperando) {
-    db.prepare("UPDATE grupos_auto SET ultimo_envio = ? WHERE jid = ?").run(new Date().toISOString(), jid);
-  }
-  return { enviadas, detalhe };
 }
 
 let rodadaEmAndamento = false;
@@ -642,7 +665,7 @@ export async function rodadaDeEnvios(): Promise<{ postadas: number; notas: strin
       if (!g.ativo || g.modo !== "auto") continue;
       const ultimo = g.ultimo_envio ? Date.parse(g.ultimo_envio) : 0;
       if (Date.now() - ultimo < g.intervalo_envio_min * 60_000) continue;
-      const r = await enviarDoGrupo(g.jid);
+      const r = await enviarDoGrupo(g.jid, { automatico: true });
       postadas += r.enviadas;
       if (r.enviadas || r.detalhe) notas.push(`${g.nome || "grupo"}: ${r.enviadas}${r.enviadas ? "" : ` (${r.detalhe})`}`);
     }
@@ -706,7 +729,9 @@ export interface CartaoEsteira {
   destinos: Array<{ jid: string; grupo: string; status: StatusNaEsteira }>;
 }
 
-export function esteiraUnica(filtroJid?: string | null, limite = 150) {
+export function esteiraUnica(filtroJid?: string | null, limite = 150, origem?: "espelho" | "demais") {
+  const filtroOrigem = origem === "espelho" ? "AND " + OFERTA_ESPELHADA
+    : origem === "demais" ? "AND NOT " + OFERTA_ESPELHADA : "";
   const db = getDbGrupos();
   triarTodos();
   const grupos = listarGrupos().filter((g) => !filtroJid || g.jid === filtroJid);
@@ -738,7 +763,7 @@ export function esteiraUnica(filtroJid?: string | null, limite = 150) {
           `SELECT x.jid, x.oferta_id, x.motivo, x.atualizado_em, o.titulo, o.loja, o.preco, o.desconto_pct, o.cupom,
                   o.imagem_url, o.url_afiliado, o.criado_em
            FROM grupo_esteira x JOIN ofertas o ON o.id = x.oferta_id
-           WHERE x.jid IN (${marcadores}) AND x.status = ? ${status === "fila" ? "AND o.status != 'descartada'" : ""}
+           WHERE x.jid IN (${marcadores}) AND x.status = ? ${status === "fila" ? "AND o.status != 'descartada'" : ""} ${filtroOrigem}
            ORDER BY ${ordem} LIMIT ?`
         )
         .all(...jids, status, limite) as Array<Record<string, unknown>>
@@ -749,7 +774,7 @@ export function esteiraUnica(filtroJid?: string | null, limite = 150) {
       db
         .prepare(
           `SELECT COUNT(*) as n FROM grupo_esteira x JOIN ofertas o ON o.id = x.oferta_id
-           WHERE x.jid IN (${marcadores}) AND x.status = ? ${status === "fila" ? "AND o.status != 'descartada'" : ""}`
+           WHERE x.jid IN (${marcadores}) AND x.status = ? ${status === "fila" ? "AND o.status != 'descartada'" : ""} ${filtroOrigem}`
         )
         .get(...jids, status) as { n: number }
     ).n;
@@ -759,7 +784,7 @@ export function esteiraUnica(filtroJid?: string | null, limite = 150) {
     db
       .prepare(
         `SELECT o.id, o.titulo, o.loja, o.preco, o.desconto_pct, o.cupom, o.imagem_url, o.url_afiliado, o.criado_em
-         FROM ofertas o WHERE o.exemplo = 0 AND o.status != 'descartada'
+         FROM ofertas o WHERE o.exemplo = 0 AND o.status != 'descartada' ${filtroOrigem}
          ORDER BY o.criado_em DESC LIMIT ?`
       )
       .all(Math.min(limite, 80)) as Array<Record<string, unknown>>
@@ -775,7 +800,7 @@ export function esteiraUnica(filtroJid?: string | null, limite = 150) {
     }));
   }
   const totalChegaram = (
-    db.prepare("SELECT COUNT(*) as n FROM ofertas WHERE exemplo = 0 AND status != 'descartada'").get() as { n: number }
+    db.prepare(`SELECT COUNT(*) as n FROM ofertas o WHERE exemplo = 0 AND status != 'descartada' ${filtroOrigem}`).get() as { n: number }
   ).n;
 
   return {

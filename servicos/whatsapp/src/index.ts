@@ -23,7 +23,7 @@ import fsSync from "node:fs";
 import makeWASocket, {
   Browsers,
   DisconnectReason,
-  fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
   isJidGroup,
   useMultiFileAuthState,
   type WASocket,
@@ -108,6 +108,11 @@ interface InstanciaWa {
   qrDataUrl: string | null;
   numero: string | null;
   iniciando: boolean;
+  desligando: boolean;
+  geracao: number;
+  tentativas: number;
+  reconectarTimer?: ReturnType<typeof setTimeout>;
+  conexaoTimer?: ReturnType<typeof setTimeout>;
   gruposCache: GrupoInfo[];
   gruposCacheEm: number;
   buscandoGrupos: Promise<GrupoInfo[]> | null;
@@ -160,6 +165,9 @@ function criarRegistroInstancia(id: string, nome?: string): InstanciaWa {
     qrDataUrl: null,
     numero: null,
     iniciando: false,
+    desligando: false,
+    geracao: 0,
+    tentativas: 0,
     gruposCache: [],
     gruposCacheEm: 0,
     buscandoGrupos: null,
@@ -421,36 +429,74 @@ async function atualizarCacheGrupos(inst: InstanciaWa, forcar = false): Promise<
   return inst.buscandoGrupos;
 }
 
+function cancelarTimers(inst: InstanciaWa) {
+  clearTimeout(inst.reconectarTimer);
+  clearTimeout(inst.conexaoTimer);
+  inst.reconectarTimer = undefined;
+  inst.conexaoTimer = undefined;
+}
+
+function agendarReconexao(inst: InstanciaWa) {
+  if (inst.desligando || inst.reconectarTimer || !fsSync.existsSync(path.join(inst.sessaoDir, "creds.json"))) return;
+  inst.estado = "reconectando";
+  const espera = Math.min(60_000, 4_000 * 2 ** inst.tentativas++);
+  inst.reconectarTimer = setTimeout(() => {
+    inst.reconectarTimer = undefined;
+    void conectarInstancia(inst.id).catch(() => {});
+  }, espera);
+}
+
 async function conectarInstancia(id = "principal", nome?: string) {
   const inst = criarRegistroInstancia(id, nome);
-  await salvarInstancias();
-  if (inst.iniciando || (inst.sock && inst.estado !== "desconectado")) return inst;
+  if (inst.desligando || inst.iniciando || inst.sock) return inst;
+  cancelarTimers(inst);
+  const geracao = ++inst.geracao;
   inst.iniciando = true;
+  inst.estado = "reconectando";
   try {
+    await salvarInstancias();
     await fs.mkdir(inst.sessaoDir, { recursive: true });
     const { state, saveCreds } = await useMultiFileAuthState(inst.sessaoDir);
-    const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
+    const { version } = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(10_000) })
+      .catch(() => ({ version: undefined }));
+    if (inst.geracao !== geracao || inst.desligando) return inst;
 
     const s = makeWASocket({
       ...(version ? { version } : {}),
       auth: state,
       logger,
       browser: Browsers.macOS(`pega-oferta-${inst.id}`),
+      connectTimeoutMs: 20_000,
       markOnlineOnConnect: false,
       syncFullHistory: false,
     });
     inst.sock = s;
-    inst.estado = "reconectando";
+    inst.conexaoTimer = setTimeout(() => {
+      if (inst.sock !== s || inst.estado !== "reconectando") return;
+      inst.sock = null;
+      console.warn(`[whatsapp:${inst.id}] conexão sem resposta, tentando novamente`);
+      void s.end(undefined).catch(() => {}).finally(() => {
+        if (inst.geracao === geracao && !inst.sock) {
+          inst.estado = "desconectado";
+          agendarReconexao(inst);
+        }
+      });
+    }, 45_000);
 
-    s.ev.on("creds.update", saveCreds);
+    s.ev.on("creds.update", () => { if (inst.sock === s) return saveCreds(); });
 
     s.ev.on("connection.update", async (u) => {
       if (inst.sock !== s) return;
       if (u.qr) {
+        cancelarTimers(inst);
         inst.estado = "aguardando_qr";
-        inst.qrDataUrl = await QRCode.toDataURL(u.qr, { margin: 1, width: 320 }).catch(() => null);
+        const qr = await QRCode.toDataURL(u.qr, { margin: 1, width: 320 }).catch(() => null);
+        if (inst.sock !== s) return;
+        if (inst.estado === "aguardando_qr") inst.qrDataUrl = qr;
       }
       if (u.connection === "open") {
+        cancelarTimers(inst);
+        inst.tentativas = 0;
         inst.estado = "conectado";
         inst.qrDataUrl = null;
         inst.numero = normalizarNumero(s.user?.id) || null;
@@ -461,20 +507,27 @@ async function conectarInstancia(id = "principal", nome?: string) {
       if (u.connection === "close") {
         const code = (u.lastDisconnect?.error as { output?: { statusCode?: number } } | undefined)
           ?.output?.statusCode;
+        cancelarTimers(inst);
         inst.sock = null;
-        if (code === DisconnectReason.loggedOut || code === DisconnectReason.badSession) {
-          await fs.rm(inst.sessaoDir, { recursive: true, force: true });
-          inst.estado = "desconectado";
-          inst.qrDataUrl = null;
-          inst.numero = null;
-          inst.gruposCache = [];
-          return;
-        }
         inst.estado = "desconectado";
         inst.qrDataUrl = null;
-        if (fsSync.existsSync(path.join(inst.sessaoDir, "creds.json"))) {
-          setTimeout(() => conectarInstancia(inst.id).catch(() => {}), 4000);
+        console.warn(`[whatsapp:${inst.id}] conexão encerrada (código ${code ?? "indisponível"})`);
+        if (code === DisconnectReason.loggedOut || code === DisconnectReason.badSession) {
+          inst.desligando = true;
+          try {
+            await fs.rm(inst.sessaoDir, { recursive: true, force: true });
+          } catch {
+            console.warn(`[whatsapp:${inst.id}] não foi possível limpar a sessão inválida`);
+          } finally {
+            inst.desligando = false;
+            inst.numero = null;
+            inst.gruposCache = [];
+          }
+          return;
         }
+        if (code === DisconnectReason.connectionReplaced || code === DisconnectReason.forbidden ||
+            code === DisconnectReason.multideviceMismatch) return;
+        agendarReconexao(inst);
       }
     });
 
@@ -537,6 +590,12 @@ async function conectarInstancia(id = "principal", nome?: string) {
         }
       }
     });
+  } catch (erro) {
+    if (inst.geracao === geracao) {
+      inst.estado = "desconectado";
+      agendarReconexao(inst);
+    }
+    throw erro;
   } finally {
     inst.iniciando = false;
   }
@@ -687,20 +746,26 @@ const server = http.createServer(async (req, res) => {
       const body = await lerJson(req);
       const id = String(body.instancia || "principal").trim() || "principal";
       const inst = instancias.get(id);
-      if (inst) {
-        if (inst.sock) {
-          await inst.sock.logout().catch(() => {});
-          inst.sock = null;
-        }
-        await fs.rm(inst.sessaoDir, { recursive: true, force: true });
-        inst.estado = "desconectado";
-        inst.qrDataUrl = null;
-        inst.numero = null;
-        inst.gruposCache = [];
-        inst.gruposCacheEm = 0;
-        if (id !== "principal") {
-          instancias.delete(id);
-          await salvarInstancias();
+      if (inst && !inst.desligando) {
+        inst.desligando = true;
+        inst.geracao++;
+        cancelarTimers(inst);
+        const socket = inst.sock;
+        inst.sock = null;
+        try {
+          await socket?.logout().catch(() => {});
+          await fs.rm(inst.sessaoDir, { recursive: true, force: true });
+          inst.estado = "desconectado";
+          inst.qrDataUrl = null;
+          inst.numero = null;
+          inst.gruposCache = [];
+          inst.gruposCacheEm = 0;
+          if (id !== "principal") {
+            instancias.delete(id);
+            await salvarInstancias();
+          }
+        } finally {
+          inst.desligando = false;
         }
       }
       return responder(res, 200, { ok: true, instancia: id });
@@ -788,7 +853,9 @@ const server = http.createServer(async (req, res) => {
         return responder(res, 503, {
           erro:
             instParam && instancias.has(instParam)
-              ? `O WhatsApp "${instancias.get(instParam)!.nome}" desse grupo esta desconectado. Reconecte em Conexoes.`
+              ? instancias.get(instParam)?.estado === "reconectando"
+                ? "O WhatsApp está reconectando automaticamente. A oferta continua na fila."
+                : `O WhatsApp "${instancias.get(instParam)!.nome}" desse grupo esta desconectado. Reconecte em Conexoes.`
               : "WhatsApp desconectado. Escaneie o QR Code em Conexoes.",
         });
       }

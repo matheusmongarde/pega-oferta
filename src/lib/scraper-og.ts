@@ -1,5 +1,6 @@
 import { gerarId } from "./db";
 import { fetchSeguro } from "./rede-segura";
+import { extrairFotoProdutoMercadoLivre } from "./mercado-livre";
 import { getDbV3 } from "./db-v3";
 
 export interface MetadadosProduto {
@@ -22,6 +23,45 @@ function parseNumeroPreco(raw: string): number {
 }
 
 export async function extrairMetadadosUrl(urlStr: string): Promise<MetadadosProduto> {
+  const meta = await consultarMetadadosUrl(urlStr);
+  if (!meta.imagemUrl) meta.imagemUrl = await extrairFotoProdutoMercadoLivre(urlStr);
+  return meta;
+}
+
+function fotoOficialAmazon(html: string) {
+  const imagem = html.match(/<img\b[^>]*\bid\s*=\s*["']landingImage["'][^>]*>/i)?.[0] || "";
+  const atributo = (nome: string) => imagem.match(new RegExp(`(?:^|\\s)${nome}\\s*=\\s*(["'])(.*?)\\1`, "is"))?.[2] || "";
+  const decodificar = (valor: string) => valor.replace(/&quot;|&#34;/gi, '"').replace(/&#39;|&apos;/gi, "'")
+    .replace(/&amp;/gi, "&").replace(/\\\//g, "/");
+  const candidata = (valor: string) => {
+    try {
+      const url = new URL(decodificar(valor));
+      return url.protocol === "https:" && /(^|\.)(media-amazon\.com|ssl-images-amazon\.com|images-amazon\.com)$/i.test(url.hostname)
+        && !url.username && !url.password && !url.port ? url.href : "";
+    } catch {
+      return "";
+    }
+  };
+  const alta = candidata(atributo("data-old-hires"));
+  if (alta) return alta;
+  const dados = atributo("data-a-dynamic-image");
+  if (dados) {
+    try {
+      const tamanhos = Object.entries(JSON.parse(decodificar(dados)) as Record<string, [number, number]>)
+        .filter(([, tamanho]) => Array.isArray(tamanho) && tamanho.every(Number.isFinite));
+      tamanhos.sort((a, b) => b[1][0] * b[1][1] - a[1][0] * a[1][1]);
+      const maior = tamanhos.map(([url]) => candidata(url)).find(Boolean);
+      if (maior) return maior;
+    } catch {
+      // A página pode omitir ou variar o formato da galeria.
+    }
+  }
+  return candidata(atributo("src"))
+    || candidata(html.match(/["']hiRes["']\s*:\s*["']([^"']+)/i)?.[1] || "")
+    || candidata(html.match(/["']large["']\s*:\s*["']([^"']+)/i)?.[1] || "");
+}
+
+async function consultarMetadadosUrl(urlStr: string): Promise<MetadadosProduto> {
   if (!urlStr || !/^https?:\/\//i.test(urlStr)) {
     return { imagemUrl: "", tituloPagina: "", precoAtual: 0, precoAntigo: 0 };
   }
@@ -42,7 +82,9 @@ export async function extrairMetadadosUrl(urlStr: string): Promise<MetadadosProd
     clearTimeout(timer);
 
     if (!res.ok) return { imagemUrl: "", tituloPagina: "", precoAtual: 0, precoAntigo: 0 };
-    const html = (await res.text()).slice(0, 180_000);
+    const pagina = await res.text();
+    const html = pagina.slice(0, 180_000);
+    const amazon = /(^|\.)amazon\.com(?:\.br)?$/i.test(new URL(res.url || urlStr).hostname);
 
     // 1. Foto (og:image / twitter:image / landingImage / JSON-LD)
     const imgPatterns = [
@@ -53,8 +95,8 @@ export async function extrairMetadadosUrl(urlStr: string): Promise<MetadadosProd
       /"image"\s*:\s*"(https?:\/\/[^"]+\.(?:jpg|jpeg|png|webp)[^"]*)"/i,
     ];
 
-    let imagemUrl = "";
-    for (const r of imgPatterns) {
+    let imagemUrl = amazon ? fotoOficialAmazon(pagina) : "";
+    for (const r of imagemUrl ? [] : imgPatterns) {
       const m = html.match(r);
       if (m && m[1] && /^https?:\/\//i.test(m[1])) {
         imagemUrl = m[1].replace(/&amp;/g, "&");
