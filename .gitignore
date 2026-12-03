@@ -8,6 +8,8 @@ dados/*.db-shm
 dados/criativos/
 dados/segredo-interno
 dados/segredo-interno.*
+pega-oferta-x-session*.json
+*.storage-state.json
 .env
 .env.local
 *.log

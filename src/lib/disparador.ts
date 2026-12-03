@@ -473,8 +473,20 @@ export async function dispararOfertaEmGrupos(
     const x = destino === DESTINO_X;
     let texto = mensagem;
     if (x) {
+      const status = statusX();
+      if (!status.conectado) {
+        const erro = status.estado === "validando"
+          ? "A sessão do X está sendo validada. Tente novamente em instantes."
+          : status.estado === "reautenticacao_necessaria"
+            ? "Publicações no X pausadas. Importe e valide uma sessão atualizada em Conexões."
+            : status.estado === "falha_infraestrutura"
+              ? "Publicações no X pausadas por uma falha do Chromium. Valide a conexão em Conexões."
+              : "Conecte e valide uma sessão do X em Conexões antes de publicar.";
+        resultados.push({ destino, ok: false, erro });
+        continue;
+      }
       try {
-        texto = textoOfertaX(oferta, statusX().canal_url);
+        texto = textoOfertaX(oferta, status.canal_url);
       } catch (erro) {
         resultados.push({ destino, ok: false, erro: erro instanceof Error ? erro.message : "Oferta inválida para o X." });
         continue;

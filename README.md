@@ -169,7 +169,7 @@ Valeu ao [@robsonrogerio](https://x.com/robsonrogerio) pelo relato de segurança
 
 O seu banco fica na pasta `dados/`, que o Git **não mexe**. Na primeira vez que a versão nova sobe, ela só **acrescenta** tabelas e fontes novas: nada é apagado nem renomeado. Mesmo assim, faça a cópia de segurança.
 
-No Docker ou Dokploy, monte um volume persistente em `/app/dados`. Ele guarda o SQLite, as configurações, os criativos e as sessões do WhatsApp. Use o mesmo volume em todos os deploys e mantenha uma única réplica, pois as automações e o SQLite rodam dentro do aplicativo.
+No Docker ou Dokploy, monte um volume persistente em `/app/dados`. Ele guarda o SQLite, as configurações, os criativos e as sessões do WhatsApp e do X. Use o mesmo volume em todos os deploys e mantenha uma única réplica, pois as automações e o SQLite rodam dentro do aplicativo.
 
 **Mac / Linux**
 
@@ -379,13 +379,15 @@ Só quer usar sem domínio? Acesse por túnel SSH, sem abrir porta nenhuma: `ssh
 
 ### Docker
 
-O Dockerfile instala o painel, o serviço Baileys do WhatsApp e o Chromium do Gerador de Imagem. O container inicia painel, WhatsApp, coletor e piloto automático. O serviço do WhatsApp fica restrito ao próprio container; só a porta `3000` atende o proxy.
+O Dockerfile instala o painel, o serviço Baileys do WhatsApp e o Chromium do Playwright, usado pelo Gerador de Imagem e pela publicação headless no X. O container inicia painel, WhatsApp, coletor e piloto automático. O serviço do WhatsApp fica restrito ao próprio container; só a porta `3000` atende o proxy.
 
 ```bash
 docker compose up -d --build
 ```
 
 A pasta `./dados` é montada em `/app/dados`, então a atualização da imagem mantém banco, login, tags, integrações, criativos e sessões conectadas. A porta é publicada só em `127.0.0.1:3000`; para acessar de fora, use um proxy com HTTPS. Faça backup da pasta/volume antes de atualizar.
+
+Para conectar o X no Docker/Dokploy, exporte a sessão em um computador confiável e importe-a em **Conexões → Publicar no X**. O passo a passo e os cuidados com esse arquivo estão em [Sessão do X no Docker](docs/sessao-x-docker.md).
 
 #### Dokploy: instalação direto do GitHub
 

@@ -1,7 +1,22 @@
 import fs from "node:fs";
 import path from "node:path";
+import { chromium } from "playwright-core";
+
+/** Chromium incluído na imagem Playwright, verificando que o usuário do app pode executá-lo. */
+export function localizarChromiumPlaywright(): string {
+  const executavel = chromium.executablePath();
+  try {
+    fs.accessSync(executavel, fs.constants.X_OK);
+    return executavel;
+  } catch {
+    throw new Error("Chromium do Playwright indisponível para o usuário do aplicativo.");
+  }
+}
 
 export function localizarNavegador(canalPreferido?: string): string {
+  if (process.env.PEGA_DOCKER === "1" && !canalPreferido) {
+    return localizarChromiumPlaywright();
+  }
   const canais = canalPreferido ? [canalPreferido] : ["chrome", "msedge"];
   const basesWindows = [process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.LOCALAPPDATA];
   const localizar = (canal: string) => {
