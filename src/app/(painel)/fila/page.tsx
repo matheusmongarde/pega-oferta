@@ -818,7 +818,7 @@ export default function FilaPage() {
                 <span className="text-xs text-tinta-2">minuto(s)</span>
               </div>
               <p className="mt-1 text-[11px] text-tinta-3">
-                Você decide: de 1 em 1 minuto até 240. Nesse ritmo o sistema busca ofertas nas fontes e posta nos grupos automáticos.
+                Defina de 1 a 240 minutos para as fontes de sites e RSS. Ajuste a frequência dos canais do Telegram em Fontes &amp; Espelho → Canais espelhados.
               </p>
             </div>
 

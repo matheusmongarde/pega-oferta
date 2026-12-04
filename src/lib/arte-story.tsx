@@ -162,7 +162,7 @@ async function logoPronto(logo: string, altura: number): Promise<string> {
 type DadosArte = Pick<Oferta, "titulo" | "loja" | "preco" | "preco_antigo" | "desconto_pct" | "cupom" | "imagem_url">;
 
 /** Gera a arte do story em JPEG, pronta para o Instagram. */
-export async function gerarArteStory(oferta: DadosArte, modelo: ModeloArte = lerModeloArte()): Promise<Buffer> {
+export async function gerarArteStory(oferta: DadosArte, modelo: ModeloArte = lerModeloArte(), fotoJpeg?: Buffer): Promise<Buffer> {
   const escuro = modelo.tema === "escuro";
   const cor = {
     fundo: escuro ? "#141210" : "#f7f5f0",
@@ -172,7 +172,7 @@ export async function gerarArteStory(oferta: DadosArte, modelo: ModeloArte = ler
     chamadaApagado: escuro ? "rgba(255,255,255,0.82)" : "#e7e2da",
   };
   const [foto, logo] = await Promise.all([
-    fotoDoProduto(oferta.imagem_url),
+    fotoJpeg ? Promise.resolve(`data:image/jpeg;base64,${fotoJpeg.toString("base64")}`) : fotoDoProduto(oferta.imagem_url),
     modelo.logo ? logoPronto(modelo.logo, modelo.logo_altura) : Promise.resolve(""),
   ]);
   const loja = (LOJAS[oferta.loja] || oferta.loja || "").toUpperCase();

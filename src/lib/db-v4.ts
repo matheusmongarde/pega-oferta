@@ -12,6 +12,42 @@ function gravarCfg(chave: string, valor: string) {
 }
 import { getDbV3 } from "./db-v3";
 
+export function metodoLinksMercadoLivre(): "linkbuilder" | "tags" | "" {
+  const metodo = lerCfg("ml_metodo_links", "");
+  return metodo === "linkbuilder" || metodo === "tags" ? metodo : "";
+}
+
+export function salvarMetodoLinksMercadoLivre(metodo: "linkbuilder" | "tags") {
+  gravarCfg("ml_metodo_links", metodo);
+}
+
+export type FormatoFotoOferta = "original" | "quadrado";
+
+export function formatoFotoOferta(): FormatoFotoOferta {
+  return lerCfg("formato_foto_oferta", "quadrado") === "original" ? "original" : "quadrado";
+}
+
+export function salvarFormatoFotoOferta(formato: unknown): boolean {
+  if (formato !== "original" && formato !== "quadrado") return false;
+  gravarCfg("formato_foto_oferta", formato);
+  return true;
+}
+
+export function intervaloEspelhamentoSegundos(): number {
+  const salvo = lerCfg("espelho_intervalo_seg", "");
+  return salvo ? Number(salvo) : getConfigAutomacao().intervalo_minutos * 60;
+}
+
+export function salvarIntervaloEspelhamento(segundos: unknown): boolean {
+  if (typeof segundos !== "number" || !Number.isInteger(segundos) || segundos < 10 || segundos > 14_400) return false;
+  gravarCfg("espelho_intervalo_seg", String(segundos));
+  return true;
+}
+
+export function fixarIntervaloEspelhamento() {
+  if (!lerCfg("espelho_intervalo_seg", "")) salvarIntervaloEspelhamento(intervaloEspelhamentoSegundos());
+}
+
 export interface MonitorPreco {
   id: string;
   titulo: string;
@@ -126,6 +162,7 @@ export function salvarConfigAutomacao(parcial: Partial<ConfigAutomacao>): Config
   getDbV4();
   if (parcial.ativo !== undefined) gravarCfg("auto_ativo", String(Boolean(parcial.ativo)));
   if (parcial.intervalo_minutos !== undefined) {
+    fixarIntervaloEspelhamento();
     gravarCfg("auto_intervalo_min", String(Math.max(1, Math.min(240, Number(parcial.intervalo_minutos) || 5))));
   }
   if (parcial.disparar_aprovadas !== undefined) {

@@ -47,14 +47,15 @@ export async function POST(req: Request) {
     return NextResponse.json({ erro: "Marca nao encontrada." }, { status: 404 });
   }
 
-  const parseada = await parsearTextoOferta(body.texto, marca);
+  const origemLabel = (body.origem_label || "").trim() || "API / Extensao";
+  const espelhada = /^(WhatsApp|Telegram) · /.test(origemLabel);
+  const parseada = await parsearTextoOferta(body.texto, marca, espelhada);
   if (jaExisteRecente(parseada.hash_dedup)) {
     return NextResponse.json({ duplicada: true, parseada }, { status: 409 });
   }
 
   const id = gerarId("ofr");
-  const origemLabel = (body.origem_label || "").trim() || "API / Extensao";
-  const imagem = (body.imagem_url || "").trim() || parseada.imagem_url;
+  const imagem = (espelhada ? "" : (body.imagem_url || "").trim()) || parseada.imagem_url;
   const statusInicial = body.disparar ? "aprovada" : "nova";
 
   const criadoEm =

@@ -42,7 +42,7 @@ async function linksDaBio(ofertas: Oferta[]): Promise<Map<string, string>> {
   }
   await Promise.all(
     novas.slice(0, 8).map(async (o) => {
-      const url = await linkDoDestino(o, JID_BIO, "Link na bio", "instagram");
+      const url = await linkDoDestino(o, JID_BIO, "Link na bio", "instagram", "", true);
       mapa.set(o.id, url + "\u0000" + codigoPara(o.id, JID_BIO, url));
     })
   );

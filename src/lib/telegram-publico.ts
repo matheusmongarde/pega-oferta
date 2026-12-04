@@ -37,6 +37,10 @@ export function canalTelegramDaUrl(valor: string | null | undefined): string | n
   return nome;
 }
 
+export function canalTelegramDaFonte(url: string): string | null {
+  return /^(https?:\/\/)?(www\.)?(t|telegram)\.me\//i.test(url) ? canalTelegramDaUrl(url) : null;
+}
+
 export function urlPreviaTelegram(canal: string): string {
   return `https://t.me/s/${canal}`;
 }

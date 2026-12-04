@@ -262,10 +262,11 @@ export function formatarMensagemOferta(
 
 export async function parsearTextoOferta(
   textoBruto: string,
-  marca: Marca
+  marca: Marca,
+  exigirFotoDaLoja = false
 ): Promise<OfertaParseada> {
   const { encontrada: urlEncontrada, expandida: urlExpandida } = await urlDaLojaNaMensagem(textoBruto);
-  const meta = urlExpandida ? await extrairMetadadosUrl(urlExpandida) : { imagemUrl: "", tituloPagina: "" };
+  const meta = urlExpandida ? await extrairMetadadosUrl(urlExpandida, exigirFotoDaLoja) : { imagemUrl: "", tituloPagina: "" };
   const { preco, precoAntigo, descontoPct } = extrairPrecos(textoBruto);
   const cupom = extrairCupom(textoBruto);
   const tituloExtraido = extrairTitulo(textoBruto);

@@ -8,6 +8,9 @@ import { extrairMetadadosUrl } from "./scraper-og";
 import { converterLinkAfiliado, detectarLoja, extrairHashDedup } from "./afiliado";
 import { finalizarLinkAfiliado } from "./shopee-api";
 
+import { canalTelegramDaFonte } from "./telegram-publico";
+import { intervaloEspelhamentoSegundos } from "./db-v4";
+
 export interface ResultadoMonitor {
   monitor_id: string;
   titulo: string;
@@ -134,6 +137,7 @@ export async function executarCicloAutomacao(forcar = false) {
         .prepare("SELECT * FROM fontes WHERE ativa = 1 AND tipo = 'rss'")
         .all() as unknown as Fonte[];
       for (const f of fontes) {
+        if (!forcar && canalTelegramDaFonte(f.url)) continue;
         const res = await coletarFonteRss(f);
         ofertasColetadas += res.novas || 0;
       }
@@ -204,6 +208,31 @@ export async function executarCicloAutomacao(forcar = false) {
     envios_feitos: enviosFeitos,
     detalhe,
   };
+}
+
+let ultimaVarreduraEspelho = 0;
+let varrendoEspelho = false;
+
+export async function tickEspelhamento() {
+  if (varrendoEspelho || Date.now() - ultimaVarreduraEspelho < intervaloEspelhamentoSegundos() * 1_000) return;
+  const cfg = getConfigAutomacao();
+  if (!cfg.ativo || !cfg.coletar_rss) return;
+
+  ultimaVarreduraEspelho = Date.now();
+  varrendoEspelho = true;
+  try {
+    const db = getDbV4();
+    const fontes = (db.prepare("SELECT * FROM fontes WHERE ativa = 1 AND tipo = 'rss'").all() as unknown as Fonte[])
+      .filter((fonte) => canalTelegramDaFonte(fonte.url));
+    const aindaAtiva = db.prepare("SELECT 1 FROM fontes WHERE id = ? AND ativa = 1");
+    for (const fonte of fontes) {
+      if (!aindaAtiva.get(fonte.id)) continue;
+      const resultado = await coletarFonteRss(fonte).catch(() => null);
+      if (resultado?.novas) triarTodos();
+    }
+  } finally {
+    varrendoEspelho = false;
+  }
 }
 
 let cicloEmAndamento = false;

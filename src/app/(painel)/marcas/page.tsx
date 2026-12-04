@@ -1,5 +1,7 @@
 "use client";
 
+import { MetodoMercadoLivre, type MetodoLinksML } from "@/components/metodo-mercado-livre";
+
 import { useCallback, useEffect, useState } from "react";
 import { ShopeeApiCard } from "@/components/shopee-api-card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -29,6 +31,7 @@ interface Marca {
   amazon_tag: string;
   shopee_id: string;
   mercadolivre_tag: string;
+  ml_metodo_links?: MetodoLinksML;
   aliexpress_id: string;
   awin_id: string;
   template_mensagem: string;
@@ -309,8 +312,8 @@ export default function MarcasPage() {
           cor: "#FFE600",
           logo: "/logos/mercadolivre-oficial.png",
           pillClaro: false,
-          valor: isTagReal(selecionada.mercadolivre_tag) ? selecionada.mercadolivre_tag : "",
-          onde: "Central de Afiliados ML → matt_word + matt_tool do Gerador de Links",
+          valor: isTagReal(selecionada.mercadolivre_tag) ? selecionada.mercadolivre_tag.split(":")[0] : "",
+          onde: "Login e etiqueta do Gerador de Links",
           portal: "https://www.mercadolivre.com.br/afiliados",
         },
         {
@@ -571,7 +574,7 @@ export default function MarcasPage() {
         {selecionada && (
           <form onSubmit={salvar} className="space-y-4">
             {/* Guia passo a passo + Extrator automático de link da loja focada */}
-            {lojaFocada !== "todas" && GUIAS_LOJAS[lojaFocada] && (
+            {lojaFocada !== "todas" && lojaFocada !== "mercadolivre" && GUIAS_LOJAS[lojaFocada] && (
               <div className="space-y-3 rounded-[12px] border border-linha bg-fundo/70 p-4">
                 {GUIAS_LOJAS[lojaFocada].alerta && (
                   <p className="rounded-[8px] border border-fogo/30 bg-fogo-suave px-3 py-2 text-xs font-semibold text-fogo">
@@ -637,19 +640,12 @@ export default function MarcasPage() {
               </div>
             )}
             {(lojaFocada === "todas" || lojaFocada === "mercadolivre") && (
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-tinta-2">
-                  Mercado Livre (matt_word:matt_tool)
-                </label>
-                <input
-                  value={isTagReal(selecionada.mercadolivre_tag) ? selecionada.mercadolivre_tag : ""}
-                  onChange={(e) =>
-                    setSelecionada({ ...selecionada, mercadolivre_tag: e.target.value })
-                  }
-                  placeholder="seuusuario:12345678 (ou cole o link do ML)"
-                  className="campo font-mono"
-                />
-              </div>
+              <MetodoMercadoLivre
+                metodo={selecionada.ml_metodo_links ?? ""}
+                tag={isTagReal(selecionada.mercadolivre_tag) ? selecionada.mercadolivre_tag : ""}
+                alterarMetodo={(ml_metodo_links) => setSelecionada((marca) => marca && { ...marca, ml_metodo_links })}
+                alterarTag={(mercadolivre_tag) => setSelecionada((marca) => marca && { ...marca, mercadolivre_tag })}
+              />
             )}
             {(lojaFocada === "todas" || lojaFocada === "shopee") && (
               <div>

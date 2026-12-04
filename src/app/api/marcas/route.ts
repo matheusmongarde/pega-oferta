@@ -1,4 +1,5 @@
 import { erroTagMercadoLivre, normalizarTagMercadoLivre } from "@/lib/afiliado";
+import { metodoLinksMercadoLivre } from "@/lib/db-v4";
 import { NextResponse } from "next/server";
 import { getDb, gerarId, type Marca } from "@/lib/db";
 
@@ -7,7 +8,7 @@ export async function GET() {
   const marcas = db
     .prepare("SELECT * FROM marcas ORDER BY criado_em ASC")
     .all() as unknown as Marca[];
-  return NextResponse.json({ marcas });
+  return NextResponse.json({ marcas: marcas.map((marca) => ({ ...marca, ml_metodo_links: metodoLinksMercadoLivre() })) });
 }
 
 export async function POST(req: Request) {

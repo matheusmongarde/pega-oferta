@@ -19,7 +19,11 @@ export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
   const jid = params.get("esteira");
   if (jid) return NextResponse.json(esteiraDoGrupo(jid));
-  if (params.get("painel")) return NextResponse.json(esteiraUnica(params.get("grupo") || null));
+  if (params.get("painel")) {
+    const origem = params.get("origem");
+    return NextResponse.json(esteiraUnica(params.get("grupo"), undefined,
+      origem === "espelho" || origem === "demais" ? origem : undefined));
+  }
   const resumo = new Map(resumoDosGrupos().map((r) => [r.jid, r]));
   return NextResponse.json({
     grupos: listarGrupos().map((g) => ({
@@ -39,6 +43,7 @@ export async function POST(req: Request) {
     nome?: string;
     instancia?: string;
     oferta_id?: string;
+    ofertas?: string[];
     quantidade?: number;
   };
   const jid = String(body.jid || "").trim();
@@ -47,6 +52,9 @@ export async function POST(req: Request) {
   if (body.acao === "enviar") {
     const r = await enviarDoGrupo(jid, {
       ofertaId: body.oferta_id || undefined,
+      ofertas: Array.isArray(body.ofertas)
+        ? body.ofertas.filter((id): id is string => typeof id === "string" && id.length > 0).slice(0, 30)
+        : undefined,
       quantidade: body.quantidade !== undefined ? Number(body.quantidade) : undefined,
     });
     return NextResponse.json({ ok: r.enviadas > 0, ...r });

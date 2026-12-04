@@ -68,12 +68,33 @@ async function acao(corpo: Record<string, unknown>) {
   return res.json().catch(() => ({}));
 }
 
-export function EsteiraUnica(props: {
+type PropsEsteira = {
   grupos: Array<{ jid: string; nome: string; modo: string; por_ciclo: number; intervalo_envio_min: number }>;
   aoMudar: () => Promise<void>;
   aoAvisar: (texto: string, tipo?: "ok" | "alerta") => void;
-}) {
-  const { grupos, aoMudar, aoAvisar } = props;
+};
+
+type OrigemEsteira = "demais" | "espelho";
+
+export function EsteiraUnica(props: PropsEsteira) {
+  const [origem, setOrigem] = useState<OrigemEsteira>("demais");
+  return (
+    <div className="space-y-4">
+      <div role="group" aria-label="Origem das ofertas" className="flex flex-wrap gap-2 border-b border-linha">
+        {([["demais", "Demais ofertas"], ["espelho", "Espelhamento"]] as const).map(([id, texto]) => (
+          <button key={id} type="button" aria-pressed={origem === id} onClick={() => setOrigem(id)}
+            className={"border-b-2 px-4 py-3 text-sm font-semibold " +
+              (origem === id ? "border-fogo text-tinta" : "border-transparent text-tinta-2 hover:text-tinta")}>
+            {texto}
+          </button>
+        ))}
+      </div>
+      <QuadroEsteira key={origem} {...props} origem={origem} />
+    </div>
+  );
+}
+
+function QuadroEsteira({ grupos, aoMudar, aoAvisar, origem }: PropsEsteira & { origem: OrigemEsteira }) {
   const [filtro, setFiltro] = useState<string>("todos");
   const [painel, setPainel] = useState<Painel | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -81,9 +102,9 @@ export function EsteiraUnica(props: {
 
   const carregar = useCallback(async () => {
     const q = filtro === "todos" ? "" : `&grupo=${encodeURIComponent(filtro)}`;
-    const res = await fetch(`/api/grupos?painel=1${q}`);
+    const res = await fetch(`/api/grupos?painel=1&origem=${origem}${q}`);
     if (res.ok) setPainel((await res.json()) as Painel);
-  }, [filtro]);
+  }, [filtro, origem]);
 
   useEffect(() => {
     setPainel(null);

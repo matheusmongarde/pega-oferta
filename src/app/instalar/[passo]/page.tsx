@@ -1,5 +1,7 @@
 "use client";
 
+import { MetodoMercadoLivre, type MetodoLinksML } from "@/components/metodo-mercado-livre";
+
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -39,6 +41,7 @@ export default function PassoOnboardingPage() {
   // Estado Afiliados
   const [marcaId, setMarcaId] = useState<string | null>(null);
   const [amazonTag, setAmazonTag] = useState("");
+  const [mlMetodo, setMlMetodo] = useState<MetodoLinksML>("");
   const [mlTag, setMlTag] = useState("");
   const [shopeeId, setShopeeId] = useState("");
   const [salvandoTags, setSalvandoTags] = useState(false);
@@ -71,12 +74,13 @@ export default function PassoOnboardingPage() {
     }
     if (resMarcas && resMarcas.ok) {
       const m = (await resMarcas.json()) as {
-        marcas?: Array<{ id: string; amazon_tag?: string; mercadolivre_tag?: string; shopee_id?: string }>;
+        marcas?: Array<{ id: string; amazon_tag?: string; mercadolivre_tag?: string; ml_metodo_links?: MetodoLinksML; shopee_id?: string }>;
       };
       const primeira = m.marcas?.[0];
       if (primeira) {
         setMarcaId(primeira.id);
         setAmazonTag(primeira.amazon_tag && !/suatag|pegaoferta/i.test(primeira.amazon_tag) ? primeira.amazon_tag : "");
+        setMlMetodo(primeira.ml_metodo_links ?? "");
         setMlTag(primeira.mercadolivre_tag && !/sua_tag/i.test(primeira.mercadolivre_tag) ? primeira.mercadolivre_tag : "");
         setShopeeId(primeira.shopee_id && !/seu_id/i.test(primeira.shopee_id) ? primeira.shopee_id : "");
       }
@@ -124,6 +128,7 @@ export default function PassoOnboardingPage() {
         body: JSON.stringify({
           amazon_tag: amazonTag.trim(),
           mercadolivre_tag: mlTag.trim(),
+          ml_metodo_links: mlMetodo,
           shopee_id: shopeeId.trim(),
         }),
       });
@@ -293,17 +298,8 @@ export default function PassoOnboardingPage() {
                     className="campo font-mono text-sm"
                   />
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-tinta-2">
-                    Mercado Livre Afiliados (matt_word:matt_tool, ou cole o link gerado)
-                  </label>
-                  <input
-                    value={mlTag}
-                    onChange={(e) => setMlTag(e.target.value)}
-                    placeholder="seuusuario:12345678"
-                    className="campo font-mono text-sm"
-                  />
-                </div>
+                <MetodoMercadoLivre metodo={mlMetodo} tag={mlTag}
+                  alterarMetodo={setMlMetodo} alterarTag={setMlTag} />
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-tinta-2">
                     Shopee Afiliados (Affiliate ID numérico)

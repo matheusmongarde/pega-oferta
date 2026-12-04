@@ -7,6 +7,7 @@
 import { getConfigOperacao, getDb, type Marca, type Oferta } from "./db";
 import { consultaShopee, credenciaisShopee, gerarLinkCurtoShopee } from "./shopee-api";
 import { encurtarSeLigado } from "./link-proprio";
+import { gerarLinkCurtoMercadoLivre, preferirLinkCurtoMercadoLivre } from "./mercado-livre";
 import { fetchSeguro } from "./rede-segura";
 import { etiquetaDoLinkML, limparSubId, linkComRastreio, subIdDoDestino, tagAmazonValida, type RastreioCanal } from "./rastreio-link";
 
@@ -118,13 +119,18 @@ export async function linkDoDestino(
   oferta: Pick<Oferta, "id" | "url_afiliado" | "loja">,
   jid: string,
   nome: string,
-  rede = ""
+  rede = "",
+  etiquetaObrigatoria = "",
+  somenteCache = false
 ): Promise<string> {
   const url = oferta.url_afiliado;
   let daLoja = url;
   try {
     const r = rastreioDoDestino(jid, nome);
-    if (/(^|\.)shopee\.com\.br$/i.test(new URL(url).hostname) && credenciaisShopee() && r.subid) {
+    if (etiquetaObrigatoria) {
+      daLoja = (await gerarLinkCurtoMercadoLivre(url, r.ml_word || etiquetaObrigatoria, somenteCache)) || "";
+      if (!daLoja) return "";
+    } else if (/(^|\.)shopee\.com\.br$/i.test(new URL(url).hostname) && credenciaisShopee() && r.subid) {
       const produto = await produtoShopee(url);
       const novo = await gerarLinkCurtoShopee(produto, credenciaisShopee(), ["pegaoferta", r.subid]);
       daLoja = novo.ok ? novo.link : url;
@@ -132,8 +138,10 @@ export async function linkDoDestino(
       daLoja = linkComRastreio(url, r);
     }
   } catch {
+    if (etiquetaObrigatoria) return "";
     daLoja = url;
   }
+  if (oferta.loja === "mercadolivre" && !etiquetaObrigatoria) daLoja = await preferirLinkCurtoMercadoLivre(daLoja, somenteCache);
   // Story do Instagram nao tem link clicavel: quem clica vem pelo link na bio
   if (rede === "instagram") return daLoja;
   return encurtarSeLigado(oferta.id, jid, daLoja);
