@@ -3,6 +3,7 @@
  * Instagram vira story com a arte do pega; X, Threads, Bluesky, Mastodon, Facebook e LinkedIn
  * viram post com texto, link e foto. Cada canal do Buffer e um destino da esteira: "buffer:<id>".
  */
+import { fotoParaAnexar } from "./foto-produto";
 import { getDb, type Oferta } from "./db";
 import { gerarArteStory } from "./arte-story";
 import { textoParaRede } from "./texto-redes";
@@ -269,13 +270,21 @@ export async function publicarOfertaNoBuffer(
     const input: Record<string, unknown> = { channelId: canalId, schedulingType: "automatic", mode: "shareNow" };
     if (rede === "instagram") {
       // Story: o texto nao aparece, vai so para o historico do Buffer
-      const arte = await gerarArteStory(oferta);
+      const foto = await fotoParaAnexar(oferta, oferta.imagem_url, false);
+      const arte = await gerarArteStory(oferta, undefined, foto);
       input.text = oferta.titulo.slice(0, 200);
       input.assets = [{ image: { id: await subirImagem(conta, arte) } }];
       input.metadata = { instagram: { type: "story", shouldShareToFeed: false } };
     } else {
       input.text = textoParaRede(rede, oferta, mensagem);
-      if (/^https:\/\//i.test(oferta.imagem_url || "")) input.assets = [{ image: { url: oferta.imagem_url } }];
+      const foto = await fotoParaAnexar(oferta, oferta.imagem_url);
+      if (foto) {
+        const id = await subirImagem(conta, foto).catch(() => undefined);
+        if (id) input.assets = [{ image: { id } }];
+      }
+      if (!input.assets && /^https:\/\//i.test(oferta.imagem_url || "")) {
+        input.assets = [{ image: { url: oferta.imagem_url } }];
+      }
       if (rede === "facebook") input.metadata = { facebook: { type: "post" } };
     }
 

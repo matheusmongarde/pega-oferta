@@ -1,0 +1,28 @@
+import fs from "node:fs";
+import path from "node:path";
+
+export function localizarNavegador(canalPreferido?: string): string {
+  const canais = canalPreferido ? [canalPreferido] : ["chrome", "msedge"];
+  const basesWindows = [process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.LOCALAPPDATA];
+  const localizar = (canal: string) => {
+    const edge = canal === "msedge";
+    if (canal !== "chrome" && !edge) return [];
+    if (process.platform === "win32") {
+      const executavel = edge ? "msedge.exe" : "chrome.exe";
+      const subpasta = edge ? "Microsoft/Edge/Application" : "Google/Chrome/Application";
+      return [
+        ...basesWindows.flatMap((base) => base ? [path.join(base, subpasta, executavel)] : []),
+        ...(process.env.PATH || "").split(path.delimiter).filter(Boolean).map((base) => path.join(base, executavel)),
+      ];
+    }
+    if (process.platform === "darwin") {
+      const nome = edge ? "Microsoft Edge" : "Google Chrome";
+      return [`/Applications/${nome}.app/Contents/MacOS/${nome}`];
+    }
+    return edge ? ["/usr/bin/microsoft-edge", "/opt/microsoft/msedge/msedge"]
+      : ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/opt/google/chrome/chrome"];
+  };
+  const executavel = canais.flatMap(localizar).find((arquivo) => fs.existsSync(arquivo));
+  if (!executavel) throw new Error("Google Chrome ou Microsoft Edge não encontrado.");
+  return executavel;
+}

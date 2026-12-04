@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
+import { canalTelegramDaFonte } from "@/lib/telegram-publico";
 import { getDb } from "@/lib/db";
+import { getDbV4 } from "@/lib/db-v4";
 
 export async function PATCH(
   req: Request,
@@ -28,7 +30,22 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const db = getDb();
-  db.prepare("DELETE FROM fontes WHERE id = ?").run(id);
+  const db = getDbV4();
+  const fonte = db.prepare("SELECT nome, url FROM fontes WHERE id = ?").get(id) as { nome: string; url: string } | undefined;
+  db.exec("BEGIN");
+  try {
+    if (fonte && canalTelegramDaFonte(fonte.url)) {
+      db.prepare(`UPDATE ofertas SET origem_label = ? WHERE fonte_id = ?
+        AND COALESCE(origem_label, '') NOT LIKE 'Telegram · %'`).run(`Telegram · ${fonte.nome}`, id);
+      if (db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'telegram_publico' AND type = 'table'").get()) {
+        db.prepare("DELETE FROM telegram_publico WHERE fonte_id = ?").run(id);
+      }
+    }
+    db.prepare("DELETE FROM fontes WHERE id = ?").run(id);
+    db.exec("COMMIT");
+  } catch (erro) {
+    db.exec("ROLLBACK");
+    throw erro;
+  }
   return NextResponse.json({ ok: true });
 }

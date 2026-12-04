@@ -460,7 +460,7 @@ function ConversaDoGrupo(props: {
 
   async function trocarAutomatico() {
     const ligar = g.modo !== "auto";
-    if (ligar && !props.waConectado && !props.modoTeste) {
+    if (ligar && !g.jid.startsWith("telegram:") && !props.waConectado && !props.modoTeste) {
       aoAvisar("Conecte o WhatsApp primeiro (menu Conexões). Depois é só ligar.", "alerta");
       return;
     }
@@ -476,20 +476,22 @@ function ConversaDoGrupo(props: {
   async function enviar(ids: string[]) {
     if (!ids.length) return;
     setEnviando(true);
-    let ok = 0;
-    let ultimoErro = "";
-    for (const id of ids) {
-      const r = (await api("POST", { acao: "enviar", jid: g.jid, oferta_id: id })) as { enviadas?: number; detalhe?: string };
-      if (r.enviadas) ok++;
-      else {
-        ultimoErro = r.detalhe || "Não deu para enviar.";
-        break;
+    try {
+      const r = (await api("POST", {
+        acao: "enviar", jid: g.jid, ...(ids.length === 1 ? { oferta_id: ids[0] } : { ofertas: ids }),
+      })) as { enviadas?: number; detalhe?: string };
+      const total = r.enviadas || 0;
+      if (total === ids.length) {
+        aoAvisar(`${total === 1 ? "Oferta enviada" : `${total} ofertas enviadas`} para ${nome}.`);
+      } else {
+        aoAvisar(`${total ? `${total} de ${ids.length} ofertas enviadas. ` : ""}${r.detalhe || "Não deu para enviar."}`, "alerta");
       }
+    } catch {
+      aoAvisar("Não foi possível confirmar o lote. Confira a fila do destino.", "alerta");
+    } finally {
+      setEnviando(false);
+      setMarcadas([]);
     }
-    setEnviando(false);
-    setMarcadas([]);
-    if (ok) aoAvisar(`${ok === 1 ? "Oferta enviada" : `${ok} ofertas enviadas`} para ${nome}.`);
-    if (ultimoErro) aoAvisar(ultimoErro, "alerta");
     await Promise.all([carregar(), aoMudar()]);
     fimRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
   }
@@ -526,7 +528,7 @@ function ConversaDoGrupo(props: {
         <div className="min-w-0 flex-1">
           <p className="truncate text-[15px] font-bold text-tinta">{nome}</p>
           <p className="line-clamp-2 text-sm text-tinta-2">{resumoDoGrupo(g, props.nomeNicho)}</p>
-          <p className="truncate text-xs text-tinta-3">Envia pelo {rotuloNumero(props.numero)}</p>
+          <p className="truncate text-xs text-tinta-3">Envia pelo {g.jid.startsWith("telegram:") ? "Telegram (Bot API)" : rotuloNumero(props.numero)}</p>
         </div>
         <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
           <div className="flex items-center gap-1">

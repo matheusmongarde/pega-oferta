@@ -1,5 +1,8 @@
 "use client";
 
+import { FrequenciaEspelhamento } from "@/components/frequencia-espelhamento";
+import { canalTelegramDaFonte } from "@/lib/telegram-publico";
+
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/ui/page-header";
@@ -146,7 +149,7 @@ export default function FontesPage() {
   const [gavetaAwin, setGavetaAwin] = useState(false);
   const [gavetaRss, setGavetaRss] = useState(false);
   const [gavetaExtensao, setGavetaExtensao] = useState(false);
-  const [abaBiblioteca, setAbaBiblioteca] = useState<"gratuitas" | "apis" | "ferramentas">("gratuitas");
+  const [abaBiblioteca, setAbaBiblioteca] = useState<"gratuitas" | "apis" | "ferramentas" | "espelhados">("gratuitas");
   const [ativandoLote, setAtivandoLote] = useState(false);
   const [terceirosLiberadas, setTerceirosLiberadas] = useState<boolean | null>(null);
   const [cienteTerceiros, setCienteTerceiros] = useState(false);
@@ -404,16 +407,49 @@ export default function FontesPage() {
   async function adicionarRss(e: React.FormEvent) {
     e.preventDefault();
     if (!rssNome.trim() || !rssUrl.trim()) return;
-    await fetch("/api/fontes", {
+    const resposta = await fetch("/api/fontes", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ nome: rssNome.trim(), tipo: "rss", url: urlDaFonte(rssUrl), intervalo_min: 15 }),
-    });
+    }).catch(() => null);
+    if (!resposta?.ok) {
+      setAviso("Não foi possível adicionar a fonte. Tente novamente.");
+      return;
+    }
     setRssNome("");
     setRssUrl("");
     setGavetaRss(false);
-    setAviso("Feed adicionado à biblioteca.");
+    if (canalTelegramDaFonte(urlDaFonte(rssUrl))) {
+      setAbaBiblioteca("espelhados");
+      setAviso("Canal adicionado ao espelhamento.");
+    } else {
+      setAviso("Feed adicionado à biblioteca.");
+    }
     await carregar();
+  }
+
+  const canaisEspelhados = fontes.filter((fonte) => canalTelegramDaFonte(fonte.url));
+  const [alterandoCanal, setAlterandoCanal] = useState<string | null>(null);
+  const [erroCanal, setErroCanal] = useState("");
+
+  async function alterarCanal(fonte: Fonte, acao: "pausar" | "retomar" | "excluir") {
+    if (acao === "excluir" && !window.confirm(`Excluir ${fonte.nome} do espelhamento? As ofertas coletadas ficam no histórico.`)) return;
+    setAlterandoCanal(fonte.id);
+    setErroCanal("");
+    try {
+      const res = await fetch(`/api/fontes/${encodeURIComponent(fonte.id)}`, acao === "excluir" ? { method: "DELETE" } : {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ativa: acao === "retomar" }),
+      });
+      if (!res.ok) throw new Error();
+      setFontes((atuais) => acao === "excluir" ? atuais.filter((f) => f.id !== fonte.id)
+        : atuais.map((f) => f.id === fonte.id ? { ...f, ativa: acao === "retomar" ? 1 : 0 } : f));
+    } catch {
+      setErroCanal("Não foi possível atualizar o canal. Tente novamente.");
+    } finally {
+      setAlterandoCanal(null);
+    }
   }
 
   const gruposFiltrados = grupos.filter((g) =>
@@ -714,7 +750,41 @@ export default function FontesPage() {
           >
             Extensão, Monitor &amp; RSS ({fontes.filter((f) => f.tipo === "rss" && !URLS_CATALOGO.has(f.url.toLowerCase())).length} custom)
           </button>
+          <button type="button" aria-pressed={abaBiblioteca === "espelhados"}
+            onClick={() => setAbaBiblioteca("espelhados")}
+            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold ${abaBiblioteca === "espelhados"
+              ? "bg-acao text-acao-texto" : "border border-linha bg-superficie text-tinta-2 hover:text-tinta"}`}>
+            Canais espelhados ({canaisEspelhados.length})
+          </button>
         </div>
+
+        {abaBiblioteca === "espelhados" && (
+          <div className="space-y-3">
+            <FrequenciaEspelhamento />
+            {erroCanal && <p role="alert" className="text-sm text-fogo">{erroCanal}</p>}
+            {!canaisEspelhados.length && (
+              <p className="caixa p-4 text-sm text-tinta-2">Nenhum canal cadastrado. Use Adicionar RSS / URL para espelhar um canal público do Telegram.</p>
+            )}
+            {canaisEspelhados.map((fonte) => (
+              <article key={fonte.id} className="caixa flex flex-wrap items-center justify-between gap-3 p-4">
+                <div className="min-w-0">
+                  <h3 className="truncate text-sm font-semibold">{fonte.nome}</h3>
+                  <p className="text-xs text-tinta-2">@{canalTelegramDaFonte(fonte.url)} · {fonte.ativa ? "Ativo" : "Pausado"}</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" disabled={alterandoCanal !== null}
+                    className="rounded-lg border border-linha-forte px-3 py-2 text-xs font-semibold disabled:opacity-50"
+                    onClick={() => void alterarCanal(fonte, fonte.ativa ? "pausar" : "retomar")}>
+                    {fonte.ativa ? "Pausar" : "Retomar"}
+                  </button>
+                  <button type="button" disabled={alterandoCanal !== null}
+                    className="rounded-lg border border-linha-forte px-3 py-2 text-xs font-semibold text-fogo disabled:opacity-50"
+                    onClick={() => void alterarCanal(fonte, "excluir")}>Excluir</button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
 
         {/* ABA 1: FONTES GRATUITAS BR */}
         {abaBiblioteca === "gratuitas" && (

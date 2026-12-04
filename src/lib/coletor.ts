@@ -22,7 +22,7 @@ import { registrarPrecoHistorico } from "./db-v3";
 import { fetchSeguro } from "./rede-segura";
 import { finalizarLinkAfiliado } from "./shopee-api";
 import { ehFonteDeTerceiro, fontesTerceirosLiberadas } from "./termos";
-import { canalTelegramDaUrl, lerPostsDaPrevia, urlPreviaTelegram } from "./telegram-publico";
+import { canalTelegramDaFonte, lerPostsDaPrevia, urlPreviaTelegram } from "./telegram-publico";
 
 export interface ResultadoColeta {
   fonte_id: string;
@@ -729,6 +729,8 @@ async function coletarTelegramPublico(fonte: Fonte, marca: Marca, canal: string)
     }
 
     const db = bancoTelegramPublico();
+    const fonteAtiva = db.prepare("SELECT 1 FROM fontes WHERE id = ? AND ativa = 1 AND url = ?");
+    if (!fonteAtiva.get(fonte.id, fonte.url)) return res;
     const cursor = db.prepare("SELECT ultimo_post FROM telegram_publico WHERE fonte_id = ?").get(fonte.id) as
       | { ultimo_post: number }
       | undefined;
@@ -746,7 +748,8 @@ async function coletarTelegramPublico(fonte: Fonte, marca: Marca, canal: string)
     `);
 
     for (const post of novos) {
-      const oferta = await parsearTextoOferta(post.texto, marca);
+      const oferta = await parsearTextoOferta(post.texto, marca, true);
+      if (!fonteAtiva.get(fonte.id, fonte.url)) return res;
       // Recado, enquete, sorteio: sem preco e sem cupom nao e oferta
       if (oferta.preco <= 0 && !oferta.cupom) {
         res.filtradas++;
@@ -775,9 +778,9 @@ async function coletarTelegramPublico(fonte: Fonte, marca: Marca, canal: string)
           oferta.cupom,
           oferta.url_original,
           oferta.url_afiliado,
-          oferta.imagem_url || post.foto,
+          oferta.imagem_url,
           oferta.hash_dedup,
-          fonte.nome,
+          `Telegram · ${fonte.nome}`,
           post.texto.slice(0, 2000),
           post.data ? new Date(post.data).toISOString() : new Date().toISOString()
         );
@@ -801,6 +804,8 @@ async function coletarTelegramPublico(fonte: Fonte, marca: Marca, canal: string)
     return res;
   }
 }
+
+const coletasTelegramEmAndamento = new Map<string, Promise<ResultadoColeta>>();
 
 export async function coletarFonteRss(fonte: Fonte): Promise<ResultadoColeta> {
   const db = getDb();
@@ -843,9 +848,14 @@ export async function coletarFonteRss(fonte: Fonte): Promise<ResultadoColeta> {
     return coletarAwinPromotions(fonte, marca);
   }
   // Canal publico do Telegram (t.me/canal): le a previa publica, sem login nem numero
-  const canalTelegram = /^(https?:\/\/)?(www\.)?(t|telegram)\.me\//i.test(fonte.url) ? canalTelegramDaUrl(fonte.url) : null;
+  const canalTelegram = canalTelegramDaFonte(fonte.url);
   if (canalTelegram) {
-    return coletarTelegramPublico(fonte, marca, canalTelegram);
+    const emAndamento = coletasTelegramEmAndamento.get(fonte.id);
+    if (emAndamento) return emAndamento;
+    const coleta = coletarTelegramPublico(fonte, marca, canalTelegram)
+      .finally(() => coletasTelegramEmAndamento.delete(fonte.id));
+    coletasTelegramEmAndamento.set(fonte.id, coleta);
+    return coleta;
   }
 
   if (fonte.tipo !== "rss") {
